@@ -71,7 +71,76 @@ module mastermind(
 
     timer T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
 
+    always @ (posedge clk or posedge rst)
+    begin
+        if (rst)
+        begin
+            // Reset forces FSM to S0_INIT
+            current_state <= S0_INIT;
+        end
+        else
+        begin
+            current_state <= next_state;
+        end
+    end
 
+    always @(*) begin
+        
+        next_state  = current_state;
+        start_timer = 1'b0;
+
+        // Initial SSD values, automatically off
+        SSD3 = SEG_OFF;
+        SSD2 = SEG_OFF;
+        SSD1 = SEG_OFF;
+        SSD0 = SEG_OFF;
+
+        case (current_state)
+            // S0_INIT : Show A - b
+            // scoreA ← 0, scoreB ← 0
+            // CNT ← 0, Count ← 0
+            // start_timer ← 0
+            S0_INIT: begin
+                
+                // SHOW:  A - b
+                SSD3 = SEG_A;
+                SSD2 = SEG_DASH;
+                SSD1 = SEG_b;
+                SSD0 = SEG_OFF;
+
+                // Initialization happens in S0
+                scoreA = 2'd0;
+                scoreB = 2'd0;
+
+                CNT = 0;
+                COUNT = 0;
+
+                start_timer = 1'b0;
+
+                if (enterA || enterB)
+                    next_state = S1_ASSIGN_ROLE;
+            end
+
+            // S1_ASSIGN_ROLE : decide maker
+            S1_ASSIGN_ROLE:
+            begin
+                if (enterA) active_player = 1'b0;
+                else if (enterB)
+                begin
+                    active_player = 1'b1;
+                end
+                else
+                begin
+                    next_state = S0_INIT; // Neither BTN3 or BTN0
+                end
+                next_state = S2_SHOW_SCORE;
+            end
+            default:
+            begin
+                next_state = current_state;
+            end
+        endcase
+    end
 
 
 
