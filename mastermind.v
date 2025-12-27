@@ -1,3 +1,7 @@
+// =======================================================
+//  MASTERMIND TOP MODULE
+// =======================================================
+
 module mastermind(
 
     input clk,
@@ -31,10 +35,8 @@ module mastermind(
     parameter S13_ROLE_SWAP = 4'd13 ;
     parameter S14_GAME_OVER = 4'd14 ;
 
-
     // timer : 2 seconds at 50Hz = 100 cycles
-    localparam TIME_2SEC = 8'd100;
-
+    parameter TIME_2SEC = 8'd100;
 
     // 7-segment Patterns (gfedcba active high assumption - invert if board is common anode)
     // 0:0111111, 1:0000110, 2:1011011, 3:1001111, 4:1100110, 5:1101101, 6:1111101, 7:0000111, 8:1111111, 9:1101111
@@ -55,28 +57,84 @@ module mastermind(
     parameter SEG_DASH = 7'b1000000;
     parameter SEG_OFF  = 7'b0000000;
 
-
     reg [3:0] current_state;
-    reg [2:0] secre_code [3:0];     // Stores the 4 hidden letters
-    reg [2:0] guess [3:0];  // Stores the 4 guess letters
-    reg [1:0] scoreA;               // Max 2
-    reg [1:0] scoreB;               // Max 2
-    reg [1:0] lives;                // Starts at 3
+    reg [2:0] secret_code [3:0];     // Stores the 4 hidden letters
+    reg [2:0] guess [3:0];           // Stores the 4 guess letters
+    reg [1:0] scoreA;                // Max 2
+    reg [1:0] scoreB;                // Max 2
+    reg [1:0] lives;                 // Starts at 3
     reg active_player;               // 0=A, 1=B (Current Maker)
 
-    reg [1:0] CNT;            // 0..3 counter inputting letters
-    reg [7:0] COUNT;            // Counter for timer
-    reg [7:0] flash_cnt;            // Counter for blinking LEDs
-    reg round_win_detected;         // Flag if code was broken
+    reg [1:0] CNT;                   // 0..3 counter inputting letters
+    reg [7:0] COUNT;                 // Counter for timer
+    reg [7:0] flash_cnt;             // Counter for blinking LEDs
+    reg round_win_detected;          // Flag if code was broken
 
-    reg start_timer ;
-    wire time_up ;
+    reg start_timer;
+    wire time_up;
 
-    assign time_up = (timer_cnt >= TIME_LIMIT);
+    timer T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
 
-    
-    
-   
-    
-    
+
+
+
+
+endmodule
+
+module timer (
+    input clk,
+    input rst,
+    input start,
+    output reg time_up
+);
+
+    reg state;
+    reg [7:0] CNT;
+
+    parameter IDLE  = 1'b0;
+    parameter COUNT = 1'b1;
+    parameter LIMIT = 8'd100;
+
+    always @ (posedge clk or posedge rst)
+    begin
+        if (rst)
+        begin
+            state <= IDLE;
+            CNT   <= 0;
+        end
+        else
+        begin
+            case (state)
+                IDLE:
+                begin
+                    CNT <= 0;
+                    if (start) state <= COUNT;
+                end
+
+                COUNT:
+                begin
+                    CNT <= CNT + 1;
+                    if (time_up) state <= IDLE;
+                end
+
+                default:
+                begin
+                    state <= IDLE;
+                    CNT <= 0;
+                end
+            endcase
+        end
+    end
+
+    always @ (*)
+    begin
+        case (state)
+            COUNT:
+                if (CNT == LIMIT) time_up = 1'b1;
+                else time_up = 1'b0;
+            default:
+                time_up = 1'b0;
+        endcase
+    end
+
 endmodule
