@@ -80,12 +80,19 @@ module tb_mastermind();
         $display("=== SIMULATION START ===");
 
         // Init
-        clk = 0; rst = 1; enterA = 0; enterB = 0; letterIn = 0;
-        
-        // Reset
+        clk = 0;
+        rst = 0;        // assert reset
+        enterA = 0;
+        enterB = 0;
+        letterIn = 0;
+
+        // keep reset active a few cycles
         repeat(5) @(posedge clk);
-        rst = 0;
+
+        // RELEASE reset
+        rst = 1;
         $display("--- Reset Released ---");
+
 
         // ============================================================
         // ROUND 1: A is Maker, B Guesses CORRECTLY

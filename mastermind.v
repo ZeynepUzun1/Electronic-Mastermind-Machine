@@ -106,9 +106,9 @@ module mastermind(
 
 
     // 2. SEQUENTIAL: State Machine & Register Updates
-    always @ (posedge clk or posedge rst)
+    always @ (posedge clk or negedge rst)
     begin
-        if (rst) begin
+        if (!rst) begin
             current_state <= S0_INIT;
             scoreA <= 0; scoreB <= 0;
             lives <= 3;  CNT <= 0;
@@ -303,9 +303,9 @@ module timer #(
     parameter IDLE  = 1'b0;
     parameter COUNT = 1'b1;
 
-    always @ (posedge clk or posedge rst)
+    always @ (posedge clk or negedge rst)
     begin
-        if (rst)
+        if (!rst)
         begin
             state <= IDLE;
             CNT   <= 0;
