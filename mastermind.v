@@ -36,8 +36,8 @@ module mastermind(
     reg [3:0] next_state;
 
     // Data Storage
-    reg [2:0] secret_code [3:0];
-    reg [2:0] guess [3:0];
+    reg [2:0] secret_code0, secret_code1, secret_code2, secret_code3;
+    reg [2:0] guess_code0, guess_code1, guess_code2, guess_code3;
     reg [1:0] scoreA;
     reg [1:0] scoreB;
     reg [1:0] lives;
@@ -56,13 +56,14 @@ module mastermind(
     wire valid_letter = (letterIn != 3'b000);
 
     // Comparison Logic Variables
-    reg [1:0] match_status [3:0]; // 00=none, 01=place wrong, 11=correct
+    reg [1:0] match_status0, match_status1, match_status2, match_status3; // 00=none, 01=place wrong, 11=correct
     reg all_correct;
     reg [2:0] secret_temp [3:0];
     reg [2:0] guess_temp [3:0];
     reg secret_used [3:0];
     reg guess_used [3:0];
-    integer i, j;
+    reg secret_used0, secret_used1, secret_used2, secret_used3; // will be used for loop-like implementation
+    reg guess_used0, guess_used1, guess_used2, guess_used3;
 
     // Timer Instance
     timer #(.LIMIT(8'd3)) T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
@@ -71,35 +72,117 @@ module mastermind(
     // 1. COMBINATIONAL: Comparison Logic (Mastermind Algorithm)
     always @(*) begin
         // Defaults
+        match_status0 = 2'b00; match_status1 = 2'b00;
+        match_status2 = 2'b00; match_status3 = 2'b00;
+
+        secret_used0 = 0; secret_used1 = 0;
+        secret_used2 = 0; secret_used3 = 0;
+
+        guess_used0  = 0; guess_used1  = 0;
+        guess_used2  = 0; guess_used3  = 0;
+
         all_correct = 1'b1;
-        
-        for (i = 0; i < 4; i = i + 1) begin
-            match_status[i] = 2'b00;
-            secret_used[i]  = 1'b0;
-            guess_used[i]   = 1'b0;
+
+        // PASS 1 — exact matches
+        if (guess_code0 == secret_code0)
+        begin
+            match_status0 = 2'b11;
+            secret_used0 = 1;
+            guess_used0 = 1;
         end
-        
-        // Pass 1: Exact Matches 
-        for (i = 0; i < 4; i = i + 1) begin
-            if (guess[i] == secret_code[i]) begin
-                match_status[i] = 2'b11; 
-                secret_used[i]  = 1'b1;
-                guess_used[i]   = 1'b1;
-            end else begin
-                all_correct = 1'b0; // If any mismatch, not all correct
-            end
+        else all_correct = 1'b0;
+
+        if (guess_code1 == secret_code1)
+        begin
+            match_status1 = 2'b11;
+            secret_used1 = 1;
+            guess_used1 = 1;
         end
+        else all_correct = 1'b0;
+
+        if (guess_code2 == secret_code2)
+        begin
+            match_status2 = 2'b11;
+            secret_used2 = 1;
+            guess_used2 = 1;
+        end
+        else all_correct = 1'b0;
+
+        if (guess_code3 == secret_code3)
+        begin
+            match_status3 = 2'b11;
+            secret_used3 = 1;
+            guess_used3 = 1;
+        end
+        else all_correct = 1'b0;
         
         // Pass 2: Wrong Position 
-        for (i = 0; i < 4; i = i + 1) begin
-            if (!guess_used[i]) begin // Skip if already matched
-                for (j = 0; j < 4; j = j + 1) begin
-                    if (!secret_used[j] && (guess[i] == secret_code[j])) begin
-                        match_status[i] = 2'b01; 
-                        secret_used[j]  = 1'b1; // Mark secret as used
-                        j = 4; // Break inner loop
-                    end
-                end
+        if (!guess_used0) begin
+            if (!secret_used0 && guess_code0 == secret_code0)
+            begin
+                match_status0 = 2'b01;
+                secret_used0 = 1;
+                guess_used0 = 1;
+            end
+            else if (!secret_used1 && guess_code0 == secret_code1)
+            begin
+                match_status0 = 2'b01;
+                secret_used1 = 1;
+                guess_used0 = 1;
+            end
+            else if (!secret_used2 && guess_code0 == secret_code2) begin
+                match_status0 = 2'b01; secret_used2 = 1; guess_used0 = 1;
+            end
+            else if (!secret_used3 && guess_code0 == secret_code3) begin
+                match_status0 = 2'b01; secret_used3 = 1; guess_used0 = 1;
+            end
+        end
+
+        // guess1
+        if (!guess_used1) begin
+            if (!secret_used0 && guess_code1 == secret_code0) begin
+                match_status1 = 2'b01; secret_used0 = 1; guess_used1 = 1;
+            end
+            else if (!secret_used1 && guess_code1 == secret_code1) begin
+                match_status1 = 2'b01; secret_used1 = 1; guess_used1 = 1;
+            end
+            else if (!secret_used2 && guess_code1 == secret_code2) begin
+                match_status1 = 2'b01; secret_used2 = 1; guess_used1 = 1;
+            end
+            else if (!secret_used3 && guess_code1 == secret_code3) begin
+                match_status1 = 2'b01; secret_used3 = 1; guess_used1 = 1;
+            end
+        end
+
+        // guess2
+        if (!guess_used2) begin
+            if (!secret_used0 && guess_code2 == secret_code0) begin
+                match_status2 = 2'b01; secret_used0 = 1; guess_used2 = 1;
+            end
+            else if (!secret_used1 && guess_code2 == secret_code1) begin
+                match_status2 = 2'b01; secret_used1 = 1; guess_used2 = 1;
+            end
+            else if (!secret_used2 && guess_code2 == secret_code2) begin
+                match_status2 = 2'b01; secret_used2 = 1; guess_used2 = 1;
+            end
+            else if (!secret_used3 && guess_code2 == secret_code3) begin
+                match_status2 = 2'b01; secret_used3 = 1; guess_used2 = 1;
+            end
+        end
+
+        // guess3
+        if (!guess_used3) begin
+            if (!secret_used0 && guess_code3 == secret_code0) begin
+                match_status3 = 2'b01; secret_used0 = 1; guess_used3 = 1;
+            end
+            else if (!secret_used1 && guess_code3 == secret_code1) begin
+                match_status3 = 2'b01; secret_used1 = 1; guess_used3 = 1;
+            end
+            else if (!secret_used2 && guess_code3 == secret_code2) begin
+                match_status3 = 2'b01; secret_used2 = 1; guess_used3 = 1;
+            end
+            else if (!secret_used3 && guess_code3 == secret_code3) begin
+                match_status3 = 2'b01; secret_used3 = 1; guess_used3 = 1;
             end
         end
     end
@@ -113,7 +196,8 @@ module mastermind(
             scoreA <= 0; scoreB <= 0;
             lives <= 3;  CNT <= 0;
             active_maker <= 0;
-            for (i=0; i<4; i=i+1) begin secret_code[i]<=0; guess[i]<=0; end
+            secret_code0 <= 0; secret_code1 <= 0; secret_code2 <= 0; secret_code3 <= 0;
+            guess_code0  <= 0; guess_code1  <= 0; guess_code2  <= 0; guess_code3  <= 0;
         end
         else begin
             current_state <= next_state;
@@ -122,7 +206,8 @@ module mastermind(
                 S0_INIT: begin
                     scoreA <= 0; scoreB <= 0;
                     lives <= 3; CNT <= 0;
-                    for (i=0; i<4; i=i+1) begin secret_code[i]<=0; guess[i]<=0; end
+                    secret_code0 <= 0; secret_code1 <= 0; secret_code2 <= 0; secret_code3 <= 0;
+                    guess_code0  <= 0; guess_code1  <= 0; guess_code2  <= 0; guess_code3  <= 0;
                 end
 
                 S1_ASSIGN_ROLE: begin
@@ -137,7 +222,10 @@ module mastermind(
 
                 S5_STORE_SECRET: begin
                     if (maker_enter && valid_letter) begin
-                        secret_code[CNT] <= letter;
+                        if (CNT == 0)      secret_code0 <= letter;
+                        else if (CNT == 1) secret_code1 <= letter;
+                        else if (CNT == 2) secret_code2 <= letter;
+                        else if (CNT == 3) secret_code3 <= letter;
                         if (CNT != 3) CNT <= CNT + 1;
                     end
                 end
@@ -148,7 +236,10 @@ module mastermind(
 
                 S7_STORE_GUESS: begin
                     if (breaker_enter && valid_letter) begin
-                        guess[CNT] <= letter;
+                        if (CNT == 0)      guess_code0 <= letter;
+                        else if (CNT == 1) guess_code1 <= letter;
+                        else if (CNT == 2) guess_code2 <= letter;
+                        else if (CNT == 3) guess_code3 <= letter;
                         if (CNT != 3) CNT <= CNT + 1;
                     end
                 end
@@ -174,7 +265,8 @@ module mastermind(
                     active_maker <= ~active_maker;
                     lives <= 3;
                     CNT <= 0;
-                    for (i=0; i<4; i=i+1) begin secret_code[i]<=0; guess[i]<=0; end
+                    secret_code0 <= 0; secret_code1 <= 0; secret_code2 <= 0; secret_code3 <= 0;
+                    guess_code0  <= 0; guess_code1  <= 0; guess_code2  <= 0; guess_code3  <= 0;
                 end
 
             endcase
@@ -246,17 +338,13 @@ module mastermind(
 
             S9_COMPARE: begin
                 // Display Results on LEDs
-                LEDX = {match_status[3], match_status[2], match_status[1], match_status[0]};
+                LEDX = {match_status3, match_status2, match_status1, match_status0};
 
                 // Wait for player to see LEDs and press button
                 if (breaker_enter) begin
-                    if (all_correct) begin
-                        next_state = S10_INC_BREAKER; // Won round
-                    end else if (lives == 1) begin
-                        next_state = S11_INC_MAKER;   // Lost round (last life used)
-                    end else begin
-                        next_state = S6_DISPLAY_LIVES; // Try again
-                    end
+                    if (all_correct) next_state = S10_INC_BREAKER;
+                    else if (lives == 1) next_state = S11_INC_MAKER;
+                    else next_state = S6_DISPLAY_LIVES;
                 end
             end
 
@@ -279,7 +367,6 @@ module mastermind(
                 LEDX = 8'hFF; // Blink/Flash all
                 if (enterA || enterB) next_state = S0_INIT;
             end
-
             default: next_state = S0_INIT;
         endcase
     end
