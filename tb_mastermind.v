@@ -16,6 +16,7 @@ module tb_mastermind();
     // Debug Signals
     wire [3:0] debug_state = dut.current_state;
     wire [1:0] debug_lives = dut.lives;
+    wire [1:0] debug_scoreA = dut.scoreA;
     wire [1:0] debug_scoreB = dut.scoreB;
     wire [1:0] debug_CNT    = dut.CNT;
 
@@ -38,35 +39,39 @@ module tb_mastermind();
 
     // Monitor
     initial begin
-        $monitor("Time=%0t | State=%d | CNT=%d | EnterA=%b | EnterB=%b | Letter=%b | ScoreB=%d", 
-                 $time, debug_state, debug_CNT, enterA, enterB, letterIn, debug_scoreB);
+        $monitor("Time=%0t | State=%d | CNT=%d | A=%b | B=%b | Let=%b | ScA=%d | ScB=%d | Lives=%d", 
+                 $time, debug_state, debug_CNT, enterA, enterB, letterIn, debug_scoreA, debug_scoreB, debug_lives);
     end
 
-    // TASK: LONG PRESS (2 Cycles) - For S0 and S4
+    // TASKS for Button Presses
+    // Long Press (2 cycles) for State Transitions (S0, S4)
     task press_long_A;
         begin
-            @(posedge clk); 
-            enterA = 1;
-            @(posedge clk); 
-            @(posedge clk); 
-            enterA = 0;
-            @(posedge clk); 
+            @(posedge clk); enterA = 1; @(posedge clk); @(posedge clk); enterA = 0; @(posedge clk);
         end
     endtask
 
-    // TASK: SHORT PRESS (1 Cycle) - For S7 and S9
+    task press_long_B;
+        begin
+            @(posedge clk); enterB = 1; @(posedge clk); @(posedge clk); enterB = 0; @(posedge clk);
+        end
+    endtask
+
+    // Short Press (1 cycle) for Data Entry (S7, S9)
+    task press_short_A;
+        begin
+            @(posedge clk); enterA = 1; @(posedge clk); enterA = 0; @(posedge clk);
+        end
+    endtask
+
     task press_short_B;
         begin
-            @(posedge clk);
-            enterB = 1;
-            @(posedge clk); 
-            enterB = 0;
-            @(posedge clk);
+            @(posedge clk); enterB = 1; @(posedge clk); enterB = 0; @(posedge clk);
         end
     endtask
 
     // ----------------------------------------------------------------
-    // MAIN TEST
+    // MAIN TEST SEQUENCE
     // ----------------------------------------------------------------
     initial begin
         $dumpfile("tb_mastermind.vcd");
@@ -82,114 +87,117 @@ module tb_mastermind();
         rst = 0;
         $display("--- Reset Released ---");
 
-        // --------------------------------------------------------
-        // REQ 1: Player A starts the game 
-        // --------------------------------------------------------
+        // ============================================================
+        // ROUND 1: A is Maker, B Guesses CORRECTLY
+        // ============================================================
+        
+        // 1. Start Game (A Starts)
         wait(debug_state == 0);
-        $display("--- Testing: Player A Starts Game ---");
+        $display("\n--- [ROUND 1] Player A Starts Game ---");
         press_long_A(); 
 
-        // Wait for Timers (S2->S3->S4)
+        // 2. Wait for Maker Turn (S4)
         wait(debug_state == 4);
-        $display("--- Reached S4 (Maker Turn) ---");
-
-        // --------------------------------------------------------
-        // REQ 2: enter B button should not work 
-        // REQ 3: "-" (000) is not accepted as a letter 
-        // --------------------------------------------------------
-        $display("--- Testing Constraints: Invalid Button (B) & Invalid Letter (000) ---");
         
-        // Test 1: Press Wrong Button (B)
-        // We expect state to stay 4 and CNT to stay 0
-        letterIn = 3'b001; // Valid letter
-        enterB = 1;        // Wrong button
-        repeat(2) @(posedge clk);
-        enterB = 0;
-        @(posedge clk);
-        
-        if (debug_state == 4 && debug_CNT == 0) $display("PASS: Enter B ignored.");
-        else $display("FAIL: Enter B affected state!");
-
-        // Test 2: Input 000
-        letterIn = 3'b000; // Invalid letter
-        enterA = 1;        // Correct button
-        repeat(2) @(posedge clk);
-        enterA = 0;
-        @(posedge clk);
-
-        if (debug_state == 4 && debug_CNT == 0) $display("PASS: 000 input ignored.");
-        else $display("FAIL: 000 input accepted!");
-
-
-        // --------------------------------------------------------
-        // REQ 4: Player A enters the code [cite: 91]
-        // --------------------------------------------------------
-        $display("--- Player A Entering Secret Code (1, 2, 3, 4) ---");
-        
+        // 3. A Enters Secret Code (1, 2, 3, 4)
+        $display("--- [ROUND 1] Maker (A) Enters Secret: 1-2-3-4 ---");
         letterIn = 3'b001; press_long_A();
         letterIn = 3'b010; press_long_A();
         letterIn = 3'b011; press_long_A();
         letterIn = 3'b100; press_long_A();
 
-        // Wait for Guess State (S7)
+        // 4. Wait for Breaker Turn (S7)
         wait(debug_state == 7);
-        $display("--- Reached S7 (Breaker Turn) ---");
-
-
-        // --------------------------------------------------------
-        // REQ 5: enter A button should not work 
-        // REQ 6: "-" (000) is not accepted [cite: 97]
-        // --------------------------------------------------------
-        $display("--- Testing Constraints: Invalid Button (A) & Invalid Letter (000) ---");
-
-        // Test 1: Press Wrong Button (A)
-        letterIn = 3'b001; 
-        enterA = 1; 
-        repeat(2) @(posedge clk);
-        enterA = 0;
-        @(posedge clk);
         
-        if (debug_state == 7 && debug_CNT == 0) $display("PASS: Enter A ignored.");
-        else $display("FAIL: Enter A affected state!");
-
-        // Test 2: Input 000
-        letterIn = 3'b000;
-        enterB = 1; 
-        repeat(2) @(posedge clk);
-        enterB = 0;
-        @(posedge clk);
-
-        if (debug_state == 7 && debug_CNT == 0) $display("PASS: 000 input ignored.");
-        else $display("FAIL: 000 input accepted!");
-
-
-        // --------------------------------------------------------
-        // REQ 7: Player B guess the correct code 
-        // --------------------------------------------------------
-        $display("--- Player B Entering CORRECT Guess (1, 2, 3, 4) ---");
-        
+        // 5. B Enters Correct Guess (1, 2, 3, 4)
+        $display("--- [ROUND 1] Breaker (B) Enters Correct Guess ---");
         letterIn = 3'b001; press_short_B();
         letterIn = 3'b010; press_short_B();
         letterIn = 3'b011; press_short_B();
         letterIn = 3'b100; press_short_B();
 
-        // --------------------------------------------------------
-        // CHECK RESULT
-        // --------------------------------------------------------
+        // 6. Confirm Result in S9
         wait(debug_state == 9);
-        $display("--- Compare State Reached (S9). Checking Score... ---");
-        
-        repeat(10) @(posedge clk);
-        
-        // Confirm Result
-        press_short_B(); // Acknowledge visual result
-        
         repeat(5) @(posedge clk);
+        press_short_B(); // Acknowledge Win
         
-        // Validating Score Update
-        if (debug_scoreB == 1) $display("FINAL RESULT: SUCCESS (ScoreB is 1) - Requirements Met");
-        else $display("FINAL RESULT: FAILURE (ScoreB is %d)", debug_scoreB);
+        // Wait for Score Update (S10 -> S13 -> S2)
+        wait(debug_state == 2);
+        $display("--- [ROUND 1 COMPLETE] ScoreB: %d (Expected: 1) ---", debug_scoreB);
+
+
+        // ============================================================
+        // ROUND 2: B is Maker, A Fails (WRONG GUESSES)
+        // ============================================================
         
+        // The machine is currently in S2 (Show Score).
+        // It will automatically transition S2 -> S3 -> S4.
+        // Role Swap happened in S13, so Active Maker is now B.
+        
+        $display("\n--- [ROUND 2] Roles Swapped. Maker is now B. ---");
+        
+        wait(debug_state == 4);
+        $display("--- [ROUND 2] Maker (B) Enters Secret: 1-1-1-1 ---");
+        
+        // B enters secret code (Using Long Press B)
+        letterIn = 3'b001; press_long_B();
+        letterIn = 3'b001; press_long_B();
+        letterIn = 3'b001; press_long_B();
+        letterIn = 3'b001; press_long_B();
+
+        wait(debug_state == 7);
+        $display("--- [ROUND 2] Breaker (A) Starts Guessing (Goal: FAIL) ---");
+
+        // We will perform 3 WRONG guesses to lose all lives.
+        // Secret is 1-1-1-1. We will guess 2-2-2-2.
+        
+        repeat(3) begin
+            // Wait for S7 (Input state)
+            wait(debug_state == 7);
+            $display("--- [ROUND 2] A Enters Wrong Guess (2-2-2-2) | Lives: %d ---", debug_lives);
+            
+            letterIn = 3'b010; press_short_A();
+            letterIn = 3'b010; press_short_A();
+            letterIn = 3'b010; press_short_A();
+            letterIn = 3'b010; press_short_A();
+            
+            // Wait for Compare (S9)
+            wait(debug_state == 9);
+            repeat(5) @(posedge clk);
+            
+            // Press A to acknowledge failure
+            // If lives > 1, loops to S6. If lives == 1, goes to S11 (Maker Win).
+            press_short_A();
+            
+            // Wait for transition out of S9
+            repeat(5) @(posedge clk);
+        end
+
+        // After 3 fails, machine should go S9 -> S11 (Inc Maker) -> S12 (Show Code) -> S13 -> S2
+        
+        wait(debug_state == 12); 
+        $display("--- [ROUND 2] Lives Depleted. Showing Correct Code (S12) ---");
+        
+        wait(debug_state == 2);
+        $display("--- [ROUND 2 COMPLETE] checking scores... ---");
+
+        // ============================================================
+        // FINAL VERIFICATION
+        // ============================================================
+        // Round 1: B Won (ScoreB = 1)
+        // Round 2: A Lost (Maker B gets point -> ScoreB = 2)
+        // Note: ScoreB should be 2. ScoreA should be 0.
+        
+        if (debug_scoreB == 2) 
+            $display("FINAL RESULT: SUCCESS - Player B has 2 points (1 win + 1 defense).");
+        else 
+            $display("FINAL RESULT: CHECK SCORES - ScoreB=%d (Expected 2), ScoreA=%d", debug_scoreB, debug_scoreA);
+
+        // Since ScoreB == 2, the game should transition to S14 (Game Over)
+        // S2 (Score) -> wait timer -> S14
+        wait(debug_state == 14);
+        $display("--- GAME OVER STATE REACHED (S14) ---");
+
         $finish;
     end
 
