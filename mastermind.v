@@ -1,152 +1,296 @@
 module mastermind(
-
     input clk,
     input rst,
-    
+
     input enterA,
     input enterB,
-    input [2:0] letterIn,			
-   
+    input [2:0] letterIn,
+
     output reg [7:0] LEDX,
     output reg [6:0] SSD3,
     output reg [6:0] SSD2,
     output reg [6:0] SSD1,
-    output reg [6:0] SSD0 
-    
+    output reg [6:0] SSD0
     );
 
-    parameter S0_INIT = 4'd0;
-    parameter S1_ASSIGN_ROLE = 4'd1;
-    parameter S2_SHOW_SCORE = 4'd2;
-    parameter S3_SHOW_PLAYER = 4'd3;
-    parameter S4_ENTER_CODE = 4'd4;
-    parameter S5_STORE_SECRET = 4'd5;
-    parameter S6_DISPLAY_LIVES = 4'd6;
-    parameter S7_STORE_GUESS = 4'd7; // Wait for button after showing LEDs
-    parameter S8_GUESS_COMPLETE = 4'd8; // Round over processing
-    parameter S9_COMPARE = 4'd9; // One player reached 2 wins
-    parameter S10_INC_BREAKER_SCORE = 4'd10 ;
-    parameter S11_INC_MAKER_SCORE = 4'd11 ;
-    parameter S12_DISPLAY_CORRECT_CODE = 4'd12 ;
-    parameter S13_ROLE_SWAP = 4'd13 ;
-    parameter S14_GAME_OVER = 4'd14 ;
+    // State Encodings
+    parameter S0_INIT           = 4'd0;
+    parameter S1_ASSIGN_ROLE    = 4'd1;
+    parameter S2_SHOW_SCORE     = 4'd2;
+    parameter S3_SHOW_PLAYER    = 4'd3;
+    parameter S4_ENTER_CODE     = 4'd4;
+    parameter S5_STORE_SECRET   = 4'd5;
+    parameter S6_DISPLAY_LIVES  = 4'd6;
+    parameter S7_STORE_GUESS    = 4'd7;
+    parameter S8_GUESS_COMPLETE = 4'd8;
+    parameter S9_COMPARE        = 4'd9;
+    parameter S10_INC_BREAKER   = 4'd10;
+    parameter S11_INC_MAKER     = 4'd11;
+    parameter S12_SHOW_CODE     = 4'd12; 
+    parameter S13_ROLE_SWAP     = 4'd13;
+    parameter S14_GAME_OVER     = 4'd14;
 
-    // timer : 2 seconds at 50Hz = 100 cycles
-    parameter TIME_2SEC = 8'd100;
-
-    // 7-segment Patterns (gfedcba active high assumption - invert if board is common anode)
-    // 0:0111111, 1:0000110, 2:1011011, 3:1001111, 4:1100110, 5:1101101, 6:1111101, 7:0000111, 8:1111111, 9:1101111
-    // Letters: A, b, C, E, F, H, L, P, U, -
-    parameter SEG_0 = 7'b0111111; 
-    parameter SEG_1 = 7'b0000110; // For score
-    parameter SEG_2 = 7'b1011011; // For score/lives
-    parameter SEG_3 = 7'b1001111; // For score/lives
-    parameter SEG_A = 7'b1110111;
-    parameter SEG_b = 7'b1111100;
-    parameter SEG_C = 7'b0111001;
-    parameter SEG_E = 7'b1111001;
-    parameter SEG_F = 7'b1110001;
-    parameter SEG_H = 7'b1110110;
-    parameter SEG_L = 7'b0111000;
-    parameter SEG_P = 7'b1110011;
-    parameter SEG_U = 7'b0111110;
-    parameter SEG_DASH = 7'b1000000;
-    parameter SEG_OFF  = 7'b0000000;
+    parameter [6:0] SEG_OFF = 7'b1111111;
 
     reg [3:0] current_state;
-    reg [2:0] secret_code [3:0];     // Stores the 4 hidden letters
-    reg [2:0] guess [3:0];           // Stores the 4 guess letters
-    reg [1:0] scoreA;                // Max 2
-    reg [1:0] scoreB;                // Max 2
-    reg [1:0] lives;                 // Starts at 3
-    reg active_player;               // 0=A, 1=B (Current Maker)
+    reg [3:0] next_state;
 
-    reg [1:0] CNT;                   // 0..3 counter inputting letters
-    reg [7:0] COUNT;                 // Counter for timer
-    reg [7:0] flash_cnt;             // Counter for blinking LEDs
-    reg round_win_detected;          // Flag if code was broken
+    // Data Storage
+    reg [2:0] secret_code [3:0];
+    reg [2:0] guess [3:0];
+    reg [1:0] scoreA;
+    reg [1:0] scoreB;
+    reg [1:0] lives;
 
+    reg active_maker; // 0=A maker, 1=B maker
+    reg [1:0] CNT;    // 0..3 for letter index
+
+    // Timer Signals
     reg start_timer;
     wire time_up;
 
-    timer T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
+    // Logic Helpers
+    reg maker_enter;
+    reg breaker_enter;
+    wire [2:0] letter = letterIn;
+    wire valid_letter = (letterIn != 3'b000);
 
-    always @ (posedge clk or posedge rst)
-    begin
-        if (rst)
-        begin
-            // Reset forces FSM to S0_INIT
-            current_state <= S0_INIT;
+    // Comparison Logic Variables
+    reg [1:0] match_status [3:0]; // 00=none, 01=place wrong, 11=correct
+    reg all_correct;
+    reg [2:0] secret_temp [3:0];
+    reg [2:0] guess_temp [3:0];
+    reg secret_used [3:0];
+    reg guess_used [3:0];
+    integer i, j;
+
+    // Timer Instance
+    timer #(.LIMIT(8'd3)) T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
+
+
+    // 1. COMBINATIONAL: Comparison Logic (Mastermind Algorithm)
+    always @(*) begin
+        // Defaults
+        all_correct = 1'b1;
+        
+        for (i = 0; i < 4; i = i + 1) begin
+            match_status[i] = 2'b00;
+            secret_used[i]  = 1'b0;
+            guess_used[i]   = 1'b0;
         end
-        else
-        begin
-            current_state <= next_state;
+        
+        // Pass 1: Exact Matches 
+        for (i = 0; i < 4; i = i + 1) begin
+            if (guess[i] == secret_code[i]) begin
+                match_status[i] = 2'b11; 
+                secret_used[i]  = 1'b1;
+                guess_used[i]   = 1'b1;
+            end else begin
+                all_correct = 1'b0; // If any mismatch, not all correct
+            end
+        end
+        
+        // Pass 2: Wrong Position 
+        for (i = 0; i < 4; i = i + 1) begin
+            if (!guess_used[i]) begin // Skip if already matched
+                for (j = 0; j < 4; j = j + 1) begin
+                    if (!secret_used[j] && (guess[i] == secret_code[j])) begin
+                        match_status[i] = 2'b01; 
+                        secret_used[j]  = 1'b1; // Mark secret as used
+                        j = 4; // Break inner loop
+                    end
+                end
+            end
         end
     end
 
-    always @(*) begin
-        
-        next_state  = current_state;
-        start_timer = 1'b0;
 
-        // Initial SSD values, automatically off
-        SSD3 = SEG_OFF;
-        SSD2 = SEG_OFF;
-        SSD1 = SEG_OFF;
-        SSD0 = SEG_OFF;
+    // 2. SEQUENTIAL: State Machine & Register Updates
+    always @ (posedge clk or posedge rst)
+    begin
+        if (rst) begin
+            current_state <= S0_INIT;
+            scoreA <= 0; scoreB <= 0;
+            lives <= 3;  CNT <= 0;
+            active_maker <= 0;
+            for (i=0; i<4; i=i+1) begin secret_code[i]<=0; guess[i]<=0; end
+        end
+        else begin
+            current_state <= next_state;
+
+            case (current_state)
+                S0_INIT: begin
+                    scoreA <= 0; scoreB <= 0;
+                    lives <= 3; CNT <= 0;
+                    for (i=0; i<4; i=i+1) begin secret_code[i]<=0; guess[i]<=0; end
+                end
+
+                S1_ASSIGN_ROLE: begin
+                    if (enterA)      active_maker <= 0;
+                    else if (enterB) active_maker <= 1;
+                end
+
+                S3_SHOW_PLAYER: begin
+                    lives <= 3;
+                    CNT   <= 0;
+                end
+
+                S5_STORE_SECRET: begin
+                    if (maker_enter && valid_letter) begin
+                        secret_code[CNT] <= letter;
+                        if (CNT != 3) CNT <= CNT + 1;
+                    end
+                end
+
+                S6_DISPLAY_LIVES: begin
+                    CNT <= 0;
+                end
+
+                S7_STORE_GUESS: begin
+                    if (breaker_enter && valid_letter) begin
+                        guess[CNT] <= letter;
+                        if (CNT != 3) CNT <= CNT + 1;
+                    end
+                end
+
+                S9_COMPARE: begin
+                    // If breaker acknowledges result and it was wrong
+                    if (breaker_enter && !all_correct) begin
+                         if (lives > 1) lives <= lives - 1;
+                    end
+                end
+
+                S10_INC_BREAKER: begin
+                    if (active_maker == 0) scoreB <= scoreB + 1;
+                    else                   scoreA <= scoreA + 1;
+                end
+
+                S11_INC_MAKER: begin
+                    if (active_maker == 0) scoreA <= scoreA + 1;
+                    else                   scoreB <= scoreB + 1;
+                end
+
+                S13_ROLE_SWAP: begin
+                    active_maker <= ~active_maker;
+                    lives <= 3;
+                    CNT <= 0;
+                    for (i=0; i<4; i=i+1) begin secret_code[i]<=0; guess[i]<=0; end
+                end
+
+            endcase
+        end
+    end
+
+
+    // 3. COMBINATIONAL: Next State Logic
+    always @(*) begin
+        if (active_maker == 0) begin
+            maker_enter = enterA; breaker_enter = enterB;
+        end else begin
+            maker_enter = enterB; breaker_enter = enterA;
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        next_state  = current_state;
+        start_timer = 0;
+        LEDX = 8'h00;
+        
+        SSD3=SEG_OFF; SSD2=SEG_OFF; SSD1=SEG_OFF; SSD0=SEG_OFF;
 
         case (current_state)
-            // S0_INIT : Show A - b
-            // scoreA ← 0, scoreB ← 0
-            // CNT ← 0, Count ← 0
-            // start_timer ← 0
-            S0_INIT: begin
-                
-                // SHOW:  A - b
-                SSD3 = SEG_A;
-                SSD2 = SEG_DASH;
-                SSD1 = SEG_b;
-                SSD0 = SEG_OFF;
+            S0_INIT: 
+                if (enterA || enterB) next_state = S1_ASSIGN_ROLE;
 
-                // Initialization happens in S0
-                scoreA = 2'd0;
-                scoreB = 2'd0;
-
-                CNT = 0;
-                COUNT = 0;
-
-                start_timer = 1'b0;
-
-                if (enterA || enterB)
-                    next_state = S1_ASSIGN_ROLE;
-            end
-
-            // S1_ASSIGN_ROLE : decide maker
-            S1_ASSIGN_ROLE:
-            begin
-                if (enterA) active_player = 1'b0;
-                else if (enterB)
-                begin
-                    active_player = 1'b1;
+            S1_ASSIGN_ROLE: 
+                if (enterA || enterB) next_state = S2_SHOW_SCORE;
+            
+            S2_SHOW_SCORE: begin
+                start_timer = 1;
+                if (time_up) begin
+                    if (scoreA == 2 || scoreB == 2) next_state = S14_GAME_OVER;
+                    else next_state = S3_SHOW_PLAYER; 
                 end
-                else
-                begin
-                    next_state = S0_INIT; // Neither BTN3 or BTN0
+            end
+
+            S3_SHOW_PLAYER: begin
+                start_timer = 1;
+                if (time_up) next_state = S4_ENTER_CODE;
+            end
+
+            S4_ENTER_CODE: 
+                if (maker_enter && valid_letter) next_state = S5_STORE_SECRET;
+
+            S5_STORE_SECRET: begin
+                if (maker_enter && valid_letter) begin
+                    if (CNT == 3) next_state = S6_DISPLAY_LIVES;
+                    else          next_state = S4_ENTER_CODE;
                 end
-                next_state = S2_SHOW_SCORE;
             end
-            default:
-            begin
-                next_state = current_state;
+
+            S6_DISPLAY_LIVES: begin
+                start_timer = 1;
+                if (time_up) next_state = S7_STORE_GUESS;
             end
+
+            S7_STORE_GUESS: begin
+                if (breaker_enter && valid_letter) begin
+                    if (CNT == 3) next_state = S8_GUESS_COMPLETE;
+                    else          next_state = S7_STORE_GUESS;
+                end
+            end
+
+            S8_GUESS_COMPLETE: 
+                next_state = S9_COMPARE;
+
+            S9_COMPARE: begin
+                // Display Results on LEDs
+                LEDX = {match_status[3], match_status[2], match_status[1], match_status[0]};
+
+                // Wait for player to see LEDs and press button
+                if (breaker_enter) begin
+                    if (all_correct) begin
+                        next_state = S10_INC_BREAKER; // Won round
+                    end else if (lives == 1) begin
+                        next_state = S11_INC_MAKER;   // Lost round (last life used)
+                    end else begin
+                        next_state = S6_DISPLAY_LIVES; // Try again
+                    end
+                end
+            end
+
+            S10_INC_BREAKER: 
+                next_state = S13_ROLE_SWAP; // Round done, swap roles
+
+            S11_INC_MAKER:
+                next_state = S12_SHOW_CODE; // Maker won, show code first
+
+            S12_SHOW_CODE: begin
+                start_timer = 1;
+                // Show secret code on LEDs/SSD here 
+                if (time_up) next_state = S13_ROLE_SWAP;
+            end
+
+            S13_ROLE_SWAP:
+                next_state = S2_SHOW_SCORE; // Go back to score display
+
+            S14_GAME_OVER: begin
+                LEDX = 8'hFF; // Blink/Flash all
+                if (enterA || enterB) next_state = S0_INIT;
+            end
+
+            default: next_state = S0_INIT;
         endcase
     end
 
-
-
 endmodule
 
-module timer (
+
+// Timer Module
+module timer #(
+    parameter [7:0] LIMIT = 8'd3
+)(
     input clk,
     input rst,
     input start,
@@ -158,7 +302,6 @@ module timer (
 
     parameter IDLE  = 1'b0;
     parameter COUNT = 1'b1;
-    parameter LIMIT = 8'd100;
 
     always @ (posedge clk or posedge rst)
     begin
@@ -173,19 +316,25 @@ module timer (
                 IDLE:
                 begin
                     CNT <= 0;
-                    if (start) state <= COUNT;
+                    if (start)
+                        state <= COUNT;
                 end
 
                 COUNT:
                 begin
-                    CNT <= CNT + 1;
-                    if (time_up) state <= IDLE;
+                    if (CNT == LIMIT) begin
+                        state <= IDLE;
+                        CNT   <= 0;
+                    end
+                    else begin
+                        CNT <= CNT + 1;
+                    end
                 end
 
                 default:
                 begin
                     state <= IDLE;
-                    CNT <= 0;
+                    CNT   <= 0;
                 end
             endcase
         end
@@ -193,13 +342,10 @@ module timer (
 
     always @ (*)
     begin
-        case (state)
-            COUNT:
-                if (CNT == LIMIT) time_up = 1'b1;
-                else time_up = 1'b0;
-            default:
-                time_up = 1'b0;
-        endcase
+        if (state == COUNT && CNT == LIMIT)
+            time_up = 1'b1;
+        else
+            time_up = 1'b0;
     end
 
 endmodule
