@@ -256,7 +256,7 @@ module tb_mastermind;
         // DUT displays correct code and updated score for ~2 sec.
         #40;  // one final 2-second window to observe
 
-        $stop; // end of simulation
+        $finish(); 
 
     end
 
