@@ -32,9 +32,12 @@ module tb_mastermind;
     end
 
     initial begin
+        $dumpfile("tb_mastermind.vcd");
+        $dumpvars(0, tb_mastermind);
+
         // Initial values
         clk      = 1'b0;
-        rst      = 1'b1;  // start non-reset
+        rst      = 1'b1;
         enterA   = 1'b0;
         enterB   = 1'b0;
         letterIn = 3'b000;
