@@ -27,10 +27,11 @@ module tb_mastermind();
         .SSD0(SSD0)
     );
 
-    // Clock generation (10ns period)
+    // Clock generation
     always #5 clk = ~clk;
 
     initial begin
+
         $dumpfile("tb_mastermind.vcd");
         $dumpvars(0, tb_mastermind);
 
@@ -51,10 +52,9 @@ module tb_mastermind();
         // Player A starts the game
         // =========================
         $display("\n--- TEST: Player A Starts Game ---");
-        #10;
-        enterA = 1;
-        #20;          // HOLD LONGER
-        enterA = 0;
+
+        #10; enterA = 1;
+        #20; enterA = 0;
         #20;
 
         #40;
@@ -66,50 +66,39 @@ module tb_mastermind();
         $display("\n--- TEST: Player A Enters Code ---");
 
         // A
-        #10;
-        letterIn = 3'b001;
-        #10;
-        enterA = 1;
-        #20;
-        enterA = 0;
+        #10; letterIn = 3'b001;
+        #10; enterA = 1;
+        #20; enterA = 0;
         #20;
 
-        // Test wrong player
+        // Wrong player press
         enterB = 1;
-        #20;
-        enterB = 0;
+        #20; enterB = 0;
         #20;
 
         // C
         letterIn = 3'b010;
-        #10;
-        enterA = 1;
-        #20;
-        enterA = 0;
+        #10; enterA = 1;
+        #20; enterA = 0;
         #20;
 
         // "-" ignored
+        
         letterIn = 3'b000;
-        #10;
-        enterA = 1;
-        #20;
-        enterA = 0;
+        #10; enterA = 1;
+        #20; enterA = 0;
         #20;
 
         // E
         letterIn = 3'b011;
-        #10;
-        enterA = 1;
-        #20;
-        enterA = 0;
+        #10; enterA = 1;
+        #20; enterA = 0;
         #20;
 
         // F
         letterIn = 3'b100;
-        #10;
-        enterA = 1;
-        #20;
-        enterA = 0;
+        #10; enterA = 1;
+        #20; enterA = 0;
         #20;
 
         #40;
@@ -121,56 +110,44 @@ module tb_mastermind();
 
         // A
         letterIn = 3'b001;
-        #10;
-        enterB = 1;
-        #20;
-        enterB = 0;
+        #10; enterB = 1;
+        #20; enterB = 0;
         #20;
 
-        // A press ignored
+        // ignored press by A
         enterA = 1;
-        #20;
-        enterA = 0;
+        #20; enterA = 0;
         #20;
 
         // C
         letterIn = 3'b010;
-        #10;
-        enterB = 1;
-        #20;
-        enterB = 0;
+        #10; enterB = 1;
+        #20; enterB = 0;
         #20;
 
         // "-" ignored
         letterIn = 3'b000;
-        #10;
-        enterB = 1;
-        #20;
-        enterB = 0;
+        #10; enterB = 1;
+        #20; enterB = 0;
         #20;
 
         // E
         letterIn = 3'b011;
-        #10;
-        enterB = 1;
-        #20;
-        enterB = 0;
+        #10; enterB = 1;
+        #20; enterB = 0;
         #20;
 
         // F
         letterIn = 3'b100;
-        #10;
-        enterB = 1;
-        #20;
-        enterB = 0;
+        #10; enterB = 1;
+        #20; enterB = 0;
         #20;
 
         #20;
 
         // Acknowledge LEDs
         enterB = 1;
-        #20;
-        enterB = 0;
+        #20; enterB = 0;
         #20;
 
         #40;
@@ -181,34 +158,41 @@ module tb_mastermind();
         // =========================
         $display("\n--- TEST: Round 2 ---");
 
-        // A A A A secret
-        repeat(4) begin
-            letterIn = 3'b001;
-            #10;
-            enterB = 1;
-            #20;
-            enterB = 0;
-            #20;
-        end
+        // B enters A A A A
+        letterIn = 3'b001;
+        #10; enterB = 1; #20; enterB = 0; #20;
+
+        letterIn = 3'b001;
+        #10; enterB = 1; #20; enterB = 0; #20;
+
+        letterIn = 3'b001;
+        #10; enterB = 1; #20; enterB = 0; #20;
+
+        letterIn = 3'b001;
+        #10; enterB = 1; #20; enterB = 0; #20;
 
         #40;
 
         // =========================
-        // A guesses wrong (CCCC)
+        // A guesses wrong C C C C
         // =========================
-        repeat(4) begin
-            letterIn = 3'b010;
-            #10;
-            enterA = 1;
-            #20;
-            enterA = 0;
-            #20;
-        end
+
+        letterIn = 3'b010;
+        #10; enterA = 1; #20; enterA = 0; #20;
+
+        letterIn = 3'b010;
+        #10; enterA = 1; #20; enterA = 0; #20;
+
+        letterIn = 3'b010;
+        #10; enterA = 1; #20; enterA = 0; #20;
+
+        letterIn = 3'b010;
+        #10; enterA = 1; #20; enterA = 0; #20;
 
         #20;
+
         enterA = 1;
-        #20;
-        enterA = 0;
+        #20; enterA = 0;
         #20;
 
         #100;
