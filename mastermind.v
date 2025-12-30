@@ -66,7 +66,7 @@ module mastermind(
     reg guess_used0, guess_used1, guess_used2, guess_used3;
 
     // Timer Instance
-    timer #(.LIMIT(8'd3)) T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
+    timer T1 (.clk(clk), .rst(rst), .start(start_timer), .time_up(time_up));
 
 
     // 1. COMBINATIONAL: Comparison Logic (Mastermind Algorithm)
@@ -373,66 +373,48 @@ module mastermind(
 
 endmodule
 
-
 // Timer Module
-module timer #(
-    parameter [7:0] LIMIT = 8'd3
-)(
+module timer(
     input clk,
-    input rst,
+    input rst,          // active-low reset
     input start,
     output reg time_up
 );
 
-    reg state;
+    parameter LIMIT = 3;     // <<— you can change here if needed
     reg [7:0] CNT;
 
-    parameter IDLE  = 1'b0;
-    parameter COUNT = 1'b1;
-
-    always @ (posedge clk or negedge rst)
+    always @(posedge clk or negedge rst)
     begin
         if (!rst)
         begin
-            state <= IDLE;
-            CNT   <= 0;
+            CNT     <= 0;
+            time_up <= 0;
         end
-        else
-        begin
-            case (state)
-                IDLE:
-                begin
-                    CNT <= 0;
-                    if (start)
-                        state <= COUNT;
-                end
+        else begin
+            
+            // timer not running
+            if (!start)
+            begin
+                CNT     <= 0;
+                time_up <= 0;
+            end
 
-                COUNT:
+            // timer running
+            else
+            begin
+                if (CNT == LIMIT)
                 begin
-                    if (CNT == LIMIT) begin
-                        state <= IDLE;
-                        CNT   <= 0;
-                    end
-                    else begin
-                        CNT <= CNT + 1;
-                    end
+                    time_up <= 1;      // pulse
+                    CNT     <= 0;
                 end
-
-                default:
+                else
                 begin
-                    state <= IDLE;
-                    CNT   <= 0;
+                    CNT     <= CNT + 1;
+                    time_up <= 0;
                 end
-            endcase
+            end
         end
-    end
-
-    always @ (*)
-    begin
-        if (state == COUNT && CNT == LIMIT)
-            time_up = 1'b1;
-        else
-            time_up = 1'b0;
     end
 
 endmodule
