@@ -381,7 +381,7 @@ module timer(
     output reg time_up
 );
 
-    parameter LIMIT = 3;     // <<— you can change here if needed
+    parameter LIMIT = 3;
     reg [7:0] CNT;
 
     always @(posedge clk or negedge rst)
