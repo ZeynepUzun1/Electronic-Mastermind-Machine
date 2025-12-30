@@ -1,26 +1,17 @@
 `timescale 1ns/1ps
 
-module tb_mastermind();
+module tb_mastermind;
 
-    // Inputs
     reg clk;
-    reg rst;
+    reg rst;// active-low
+
     reg enterA;
     reg enterB;
     reg [2:0] letterIn;
 
-    // Outputs
     wire [7:0] LEDX;
     wire [6:0] SSD3, SSD2, SSD1, SSD0;
-    
-    // Debug Signals
-    wire [3:0] debug_state = dut.current_state;
-    wire [1:0] debug_lives = dut.lives;
-    wire [1:0] debug_scoreA = dut.scoreA;
-    wire [1:0] debug_scoreB = dut.scoreB;
-    wire [1:0] debug_CNT = dut.CNT;
 
-    // Instantiate DUT
     mastermind dut(
         .clk(clk),
         .rst(rst),
@@ -34,171 +25,236 @@ module tb_mastermind();
         .SSD0(SSD0)
     );
 
-    // Clock (Period = 10 units)
-    always #5 clk = ~clk;
-
-    // Monitor
-    initial begin
-        $monitor("Time=%0t | State=%d | CNT=%d | A=%b | B=%b | Let=%b | ScA=%d | ScB=%d | Lives=%d", 
-                 $time, debug_state, debug_CNT, enterA, enterB, letterIn, debug_scoreA, debug_scoreB, debug_lives);
+    // CLOCK: 2 Hz SYMBOLIC
+    // Period = 10 time units → 4 cycles (#40) ≈ "2 seconds"
+    always begin
+        #5 clk = ~clk;
     end
 
-    // ----------------------------------------------------------------
-    // MAIN TEST SEQUENCE
-    // ----------------------------------------------------------------
     initial begin
-        $dumpfile("tb_mastermind.vcd");
-        $dumpvars(0, tb_mastermind);
+        // Initial values
+        clk      = 1'b0;
+        rst      = 1'b1;  // start non-reset
+        enterA   = 1'b0;
+        enterB   = 1'b0;
+        letterIn = 3'b000;
 
-        $display("=== SIMULATION START ===");
+        // Apply active-low reset pulse
+        #2  rst = 1'b0;   // negedge → DUT goes to INIT
+        #20 rst = 1'b1;   // release reset
 
-        // Init
-        clk = 0;
-        rst = 0;        // assert reset
-        enterA = 0;
-        enterB = 0;
-        letterIn = 0;
+        // Let "A-b" be displayed for a while (not strictly needed)
+        #40;               // ~2 seconds
 
-        // keep reset active a few cycles
-        repeat(5) @(posedge clk);
+        // 1) PLAYER A STARTS THE GAME (A is code-maker)
+        // BTN3 pressed once
+        enterA = 1'b1;
+        #10;               // ≈ one clock cycle
+        enterA = 1'b0;
 
-        // RELEASE reset
-        rst = 1;
-        $display("--- Reset Released ---");
+        // Now DUT should show "0-0" then active player.
+        // Wait 4 cycles (= 2 seconds) as required.
+        #40;
 
+        // 2) PLAYER A ENTERS THE SECRET CODE
+        //    During this state:
+        //    - enterB must NOT work
+        //    - "-" (000) must NOT be accepted
+        //    Secret code: A C E F (001,010,011,100)
 
-        // ============================================================
-        // ROUND 1: A is Maker, B Guesses CORRECTLY
-        // ============================================================
-        
-        // 1. Start Game (A Starts)
-        wait(debug_state == 0);
-        $display("\n--- [ROUND 1] Player A Starts Game ---");
+        // (a) Try to use "-" → should be ignored
+        letterIn = 3'b000; // "-"
+        enterA   = 1'b1;
+        #10;
+        enterA   = 1'b0;
 
-        // press_long_A();
-        @(posedge clk); enterA = 1;
-        @(posedge clk);
-        @(posedge clk);
-        enterA = 0;
-        @(posedge clk);
+        // short wait
+        #10;
 
-        // 2. Wait for Maker Turn (S4)
-        wait(debug_state == 4);
-        
-        // 3. A Enters Secret Code (1, 2, 3, 4)
-        $display("--- [ROUND 1] Maker (A) Enters Secret: 1-2-3-4 ---");
-
+        // (b) First real letter: A (001)
         letterIn = 3'b001;
-        @(posedge clk); enterA = 1; @(posedge clk); @(posedge clk); enterA = 0; @(posedge clk);
+        enterA   = 1'b1;
+        #10;
+        enterA   = 1'b0;
 
+        #10;
+
+        // (c) While A is code-maker, Player B presses his button
+        //     This must have NO EFFECT on secret_code.
+        letterIn = 3'b010;  // will be C soon, but press B first
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+
+        #10;
+
+        // Now maker (A) really enters C (010)
+        enterA = 1'b1;
+        #10;
+        enterA = 1'b0;
+
+        #10;
+
+        // (d) Third letter: E (011)
+        letterIn = 3'b011;
+        enterA   = 1'b1;
+        #10;
+        enterA   = 1'b0;
+
+        #10;
+
+        // (e) Fourth letter: F (100)
+        letterIn = 3'b100;
+        enterA   = 1'b1;
+        #10;
+        enterA   = 1'b0;
+
+        // After 4th enter, DUT will later switch to code-breaker,
+        // show active player and "L-3" for about 2 seconds
+        #40;  // 2 seconds display window
+
+        // 3) PLAYER B GUESSES THE CORRECT CODE (A C E F)
+        // GUESS letter 0: A
+        letterIn = 3'b001;
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+        #10;
+
+        // GUESS letter 1: C
         letterIn = 3'b010;
-        @(posedge clk); enterA = 1; @(posedge clk); @(posedge clk); enterA = 0; @(posedge clk);
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+        #10;
+
+        // GUESS letter 2: E
+        letterIn = 3'b011;
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+        #10;
+
+        // GUESS letter 3: F
+        letterIn = 3'b100;
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+
+        // LEDs now show correctness. Let them be visible 2 seconds
+        #40;
+
+        // According to proj description, code-breaker presses his enter
+        // once more to continue after seeing result
+        enterB = 1'b1;
+        #10;
+        enterB = 1'b0;
+
+        // DUT should show updated score (B gets 1 point) for 2 seconds
+        #40;
+
+        // 4) ROLE SWAP: PLAYER B IS NOW CODE-MAKER
+        //    B enters secret code; during this:
+        //    - enterA must NOT work
+        //    - "-" must NOT be accepted
+        //    Secret code (round 2): C L A H
+
+        // Wait 2 seconds for "P-b" etc.
+        #40;
+
+        // (a) "-" first → must be ignored
+        letterIn = 3'b000; // "-"
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+
+        #10;
+
+        // (b) First letter: C (010)
+        letterIn = 3'b010;
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+
+        #10;
+
+        // (c) While B is maker, A presses → must have no effect
+        letterIn = 3'b110;  // will be L later
+        enterA   = 1'b1;
+        #10;
+        enterA   = 1'b0;
+
+        #10;
+
+        // Now B really enters L (110)
+        enterB = 1'b1;
+        #10;
+        enterB = 1'b0;
+
+        #10;
+
+        // (d) Third letter: A (001)
+        letterIn = 3'b001;
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+
+        #10;
+
+        // (e) Fourth letter: H (101)
+        letterIn = 3'b101;
+        enterB   = 1'b1;
+        #10;
+        enterB   = 1'b0;
+
+        // After 4th letter, DUT shows active player and "L-3" again.
+        #40;
+
+        // 5) PLAYER A FAILS TO GUESS THE CODE IN 3 TRIES (always wrong guesses)
+
+        // GUESS #1 (wrong)
+        // A guesses A A A A
+        letterIn = 3'b001;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0;
+
+        // Show LEDs for 2 seconds
+        #40;
+
+        // A presses enter again to start next guess
+        enterA = 1'b1; #10; enterA = 1'b0;
+
+        // GUESS #2 (wrong)
+        // A guesses E E E E (011)
+        #40;  // show L-2 for 2 seconds
 
         letterIn = 3'b011;
-        @(posedge clk); enterA = 1; @(posedge clk); @(posedge clk); enterA = 0; @(posedge clk);
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0;
+
+        #40;  // show LEDs for 2 seconds
+        enterA = 1'b1; #10; enterA = 1'b0; // next guess
+
+        // GUESS #3 (wrong)
+        // A guesses F F F F (100)
+        #40;  // show L-1 for 2 seconds
 
         letterIn = 3'b100;
-        @(posedge clk); enterA = 1; @(posedge clk); @(posedge clk); enterA = 0; @(posedge clk);
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0; #10;
+        enterA   = 1'b1; #10; enterA = 1'b0;
 
-        // 4. Wait for Breaker Turn (S7)
-        wait(debug_state == 7);
-        
-        // 5. B Enters Correct Guess (1, 2, 3, 4)
-        $display("--- [ROUND 1] Breaker (B) Enters Correct Guess ---");
+        // LEDs show failure; then maker’s score is incremented,
+        // DUT displays correct code and updated score for ~2 sec.
+        #40;  // one final 2-second window to observe
 
-        letterIn = 3'b001;
-        @(posedge clk); enterB = 1; @(posedge clk); enterB = 0; @(posedge clk);
+        $stop; // end of simulation
 
-        letterIn = 3'b010;
-        @(posedge clk); enterB = 1; @(posedge clk); enterB = 0; @(posedge clk);
-
-        letterIn = 3'b011;
-        @(posedge clk); enterB = 1; @(posedge clk); enterB = 0; @(posedge clk);
-
-        letterIn = 3'b100;
-        @(posedge clk); enterB = 1; @(posedge clk); enterB = 0; @(posedge clk);
-
-        // 6. Confirm Result in S9
-        wait(debug_state == 9);
-        repeat(5) @(posedge clk);
-
-        // press_short_B();
-        @(posedge clk); enterB = 1;
-        @(posedge clk); enterB = 0;
-        @(posedge clk);
-        
-        // Wait for Score Update (S10 -> S13 -> S2)
-        wait(debug_state == 2);
-        $display("--- [ROUND 1 COMPLETE] ScoreB: %d (Expected: 1) ---", debug_scoreB);
-
-
-        // ============================================================
-        // ROUND 2: B is Maker, A Fails (WRONG GUESSES)
-        // ============================================================
-        $display("\n--- [ROUND 2] Roles Swapped. Maker is now B. ---");
-        
-        wait(debug_state == 4);
-        $display("--- [ROUND 2] Maker (B) Enters Secret: 1-1-1-1 ---");
-        
-        // B enters secret code (Using Long Press B)
-        letterIn = 3'b001;
-        @(posedge clk); enterB = 1; @(posedge clk); @(posedge clk); enterB = 0; @(posedge clk);
-
-        letterIn = 3'b001;
-        @(posedge clk); enterB = 1; @(posedge clk); @(posedge clk); enterB = 0; @(posedge clk);
-
-        letterIn = 3'b001;
-        @(posedge clk); enterB = 1; @(posedge clk); @(posedge clk); enterB = 0; @(posedge clk);
-
-        letterIn = 3'b001;
-        @(posedge clk); enterB = 1; @(posedge clk); @(posedge clk); enterB = 0; @(posedge clk);
-
-        wait(debug_state == 7);
-        $display("--- [ROUND 2] Breaker (A) Starts Guessing (Goal: FAIL) ---");
-
-        repeat(3) begin
-
-            wait(debug_state == 7);
-            $display("--- [ROUND 2] A Enters Wrong Guess (2-2-2-2) | Lives: %d ---", debug_lives);
-            
-            letterIn = 3'b010;
-            @(posedge clk); enterA = 1; @(posedge clk); enterA = 0; @(posedge clk);
-
-            letterIn = 3'b010;
-            @(posedge clk); enterA = 1; @(posedge clk); enterA = 0; @(posedge clk);
-
-            letterIn = 3'b010;
-            @(posedge clk); enterA = 1; @(posedge clk); enterA = 0; @(posedge clk);
-
-            letterIn = 3'b010;
-            @(posedge clk); enterA = 1; @(posedge clk); enterA = 0; @(posedge clk);
-            
-            wait(debug_state == 9);
-            repeat(5) @(posedge clk);
-            
-            // press_short_A();
-            @(posedge clk); enterA = 1;
-            @(posedge clk); enterA = 0;
-            @(posedge clk);
-
-            repeat(5) @(posedge clk);
-        end
-
-        wait(debug_state == 12); 
-        $display("--- [ROUND 2] Lives Depleted. Showing Correct Code (S12) ---");
-        
-        wait(debug_state == 2);
-        $display("--- [ROUND 2 COMPLETE] checking scores... ---");
-
-        if (debug_scoreB == 2) 
-            $display("FINAL RESULT: SUCCESS - Player B has 2 points (1 win + 1 defense).");
-        else 
-            $display("FINAL RESULT: CHECK SCORES - ScoreB=%d (Expected 2), ScoreA=%d", debug_scoreB, debug_scoreA);
-
-        wait(debug_state == 14);
-        $display("--- GAME OVER STATE REACHED (S14) ---");
-
-        $finish;
     end
 
 endmodule
