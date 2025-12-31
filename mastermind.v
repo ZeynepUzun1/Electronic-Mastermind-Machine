@@ -89,16 +89,10 @@ module mastermind(
         if (guess3 == secret_code3) match3 = 2'b11;
     end
 
-    // ============================
-    // STATE REGISTER + DEBUG PRINT
-    // ============================
+    // STATE REGISTER
     always @(posedge clk or negedge rst) begin
         if (~rst) begin
             current_state <= S0_INIT;
-
-            $display("[%0t] -> RESET -> S0_INIT", $time);
-            $display("    MAKER=%0d CNT=%0d LIVES=%0d  A=%0d  B=%0d",
-                      active_maker, CNT, lives, scoreA, scoreB);
 
             scoreA <= 0; scoreB <= 0;
             lives <= 3;
@@ -111,30 +105,6 @@ module mastermind(
         end
         else begin
             current_state <= next_state;
-
-            if (current_state !== next_state) begin
-                case(next_state)
-                    S0_INIT:           $display("[%0t] STATE -> S0_INIT", $time);
-                    S1_ASSIGN_ROLE:    $display("[%0t] STATE -> S1_ASSIGN_ROLE", $time);
-                    S2_SHOW_SCORE:     $display("[%0t] STATE -> S2_SHOW_SCORE", $time);
-                    S3_SHOW_PLAYER:    $display("[%0t] STATE -> S3_SHOW_PLAYER", $time);
-                    S4_ENTER_CODE:     $display("[%0t] STATE -> S4_ENTER_CODE", $time);
-                    S5_STORE_SECRET:   $display("[%0t] STATE -> S5_STORE_SECRET", $time);
-                    S6_DISPLAY_LIVES:  $display("[%0t] STATE -> S6_DISPLAY_LIVES", $time);
-                    S7_STORE_GUESS:    $display("[%0t] STATE -> S7_STORE_GUESS", $time);
-                    S8_GUESS_COMPLETE: $display("[%0t] STATE -> S8_GUESS_COMPLETE", $time);
-                    S9_COMPARE:        $display("[%0t] STATE -> S9_COMPARE", $time);
-                    S10_INC_BREAKER:   $display("[%0t] STATE -> S10_INC_BREAKER", $time);
-                    S11_INC_MAKER:     $display("[%0t] STATE -> S11_INC_MAKER", $time);
-                    S12_SHOW_CODE:     $display("[%0t] STATE -> S12_SHOW_CODE", $time);
-                    S13_ROLE_SWAP:     $display("[%0t] STATE -> S13_ROLE_SWAP", $time);
-                    S14_GAME_OVER:     $display("[%0t] STATE -> S14_GAME_OVER", $time);
-                    default:           $display("[%0t] STATE -> UNKNOWN", $time);
-                endcase
-
-                $display("    MAKER=%0d CNT=%0d LIVES=%0d  A=%0d  B=%0d",
-                          active_maker, CNT, lives, scoreA, scoreB);
-            end
 
             case(current_state)
 
