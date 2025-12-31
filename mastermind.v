@@ -168,6 +168,10 @@ module mastermind(
                     end
                 end
 
+                S6_DISPLAY_LIVES: begin
+                    CNT <= 0;
+                end
+
                 S7_STORE_GUESS: begin
                     if (breaker_enter && valid_letter) begin
                         case(CNT)
