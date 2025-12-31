@@ -35,6 +35,10 @@ module tb_mastermind();
         $dumpfile("tb_mastermind.vcd");
         $dumpvars(0, tb_mastermind);
 
+        // Debug monitor — prints whenever any listed signal changes
+        $monitor("[%0t] clk=%b rst=%b enterA=%b enterB=%b letter=%b LEDX=%b",
+                 $time, clk, rst, enterA, enterB, letterIn, LEDX);
+
         clk = 0;
         rst = 0;
         enterA = 0;
@@ -44,7 +48,7 @@ module tb_mastermind();
         #50;
         rst = 1;
 
-        $display("=== TEST START ===");
+        $display("\n=== TEST START ===");
 
         #20;
 
@@ -57,8 +61,8 @@ module tb_mastermind();
         #20; enterA = 0;
         #20;
 
-        #40;
-        #40;
+        // Wait for S2 -> S3 transitions (timer)
+        #80;
 
         // =========================
         // Player A enters secret
@@ -67,39 +71,27 @@ module tb_mastermind();
 
         // A
         #10; letterIn = 3'b001;
-        #10; enterA = 1;
-        #20; enterA = 0;
-        #20;
+        #10; enterA = 1; #20; enterA = 0; #20;
 
-        // Wrong player press
+        // Wrong player press — MUST BE IGNORED
         enterB = 1;
-        #20; enterB = 0;
-        #20;
+        #20; enterB = 0; #20;
 
         // C
         letterIn = 3'b010;
-        #10; enterA = 1;
-        #20; enterA = 0;
-        #20;
+        #10; enterA = 1; #20; enterA = 0; #20;
 
         // "-" ignored
-        
         letterIn = 3'b000;
-        #10; enterA = 1;
-        #20; enterA = 0;
-        #20;
+        #10; enterA = 1; #20; enterA = 0; #20;
 
         // E
         letterIn = 3'b011;
-        #10; enterA = 1;
-        #20; enterA = 0;
-        #20;
+        #10; enterA = 1; #20; enterA = 0; #20;
 
         // F
         letterIn = 3'b100;
-        #10; enterA = 1;
-        #20; enterA = 0;
-        #20;
+        #10; enterA = 1; #20; enterA = 0; #20;
 
         #40;
 
@@ -110,53 +102,41 @@ module tb_mastermind();
 
         // A
         letterIn = 3'b001;
-        #10; enterB = 1;
-        #20; enterB = 0;
-        #20;
+        #10; enterB = 1; #20; enterB = 0; #20;
 
         // ignored press by A
         enterA = 1;
-        #20; enterA = 0;
-        #20;
+        #20; enterA = 0; #20;
 
         // C
         letterIn = 3'b010;
-        #10; enterB = 1;
-        #20; enterB = 0;
-        #20;
+        #10; enterB = 1; #20; enterB = 0; #20;
 
         // "-" ignored
         letterIn = 3'b000;
-        #10; enterB = 1;
-        #20; enterB = 0;
-        #20;
+        #10; enterB = 1; #20; enterB = 0; #20;
 
         // E
         letterIn = 3'b011;
-        #10; enterB = 1;
-        #20; enterB = 0;
-        #20;
+        #10; enterB = 1; #20; enterB = 0; #20;
 
         // F
         letterIn = 3'b100;
-        #10; enterB = 1;
-        #20; enterB = 0;
-        #20;
+        #10; enterB = 1; #20; enterB = 0; #20;
 
         #20;
 
-        // Acknowledge LEDs
+        // Acknowledge LEDs & continue flow
         enterB = 1;
         #20; enterB = 0;
         #20;
 
-        #40;
-        #40;
+        #80;
 
         // =========================
-        // Round 2 — B is maker
+        // Round 2 — B is maker now
         // =========================
-        $display("\n--- TEST: Round 2 ---");
+        $display("\n--- TEST: Round 2 (B MAKER) ---");
 
         // B enters A A A A
         letterIn = 3'b001;
@@ -176,6 +156,7 @@ module tb_mastermind();
         // =========================
         // A guesses wrong C C C C
         // =========================
+        $display("\n--- TEST: A WRONG GUESS ---");
 
         letterIn = 3'b010;
         #10; enterA = 1; #20; enterA = 0; #20;
@@ -191,6 +172,7 @@ module tb_mastermind();
 
         #20;
 
+        // acknowledge LEDs / move forward
         enterA = 1;
         #20; enterA = 0;
         #20;
