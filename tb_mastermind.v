@@ -46,32 +46,25 @@ module tb_mastermind();
         #50;
         rst = 1;
 
-        $display("\n=== TEST START ===");
+        $display("Simulation started.");
 
         #20;
 
-        // =========================
         // Player A starts the game
-        // =========================
-        $display("\n--- TEST: Player A Starts Game ---");
 
         #10; enterA = 1;
         #20; enterA = 0;
         #20;
 
-        // Wait for S2 -> S3 transitions (timer)
+        // Wait for S2 -> S3 transition
         #80;
-
-        // =========================
-        // Player A enters secret
-        // =========================
-        $display("\n--- TEST: Player A Enters Code ---");
+        // Player A enters secret;
 
         // A
         #10; letterIn = 3'b001;
         #10; enterA = 1; #20; enterA = 0; #20;
 
-        // Wrong player press — MUST BE IGNORED
+        // Wrong player press
         enterB = 1;
         #20; enterB = 0; #20;
 
@@ -93,11 +86,7 @@ module tb_mastermind();
 
         #40;
 
-        // =========================
         // Player B guesses correct
-        // =========================
-        $display("\n--- TEST: Player B GUESS ---");
-
         // A
         letterIn = 3'b001;
         #10; enterB = 1; #20; enterB = 0; #20;
@@ -131,12 +120,8 @@ module tb_mastermind();
 
         #80;
 
-        // =========================
         // Round 2 — B is maker now
-        // =========================
-        $display("\n--- TEST: Round 2 (B MAKER) ---");
-
-        // B enters A A A A
+        // B enters
         letterIn = 3'b001;
         #10; enterB = 1; #20; enterB = 0; #20;
 
@@ -151,11 +136,7 @@ module tb_mastermind();
 
         #40;
 
-        // =========================
-        // A guesses wrong C C C C
-        // =========================
-        $display("\n--- TEST: A WRONG GUESS ---");
-
+        // A guesses wrong
         letterIn = 3'b010;
         #10; enterA = 1; #20; enterA = 0; #20;
 
@@ -176,7 +157,7 @@ module tb_mastermind();
         #20;
 
         #100;
-        $display("\n=== TEST COMPLETE ===");
+        $display("Simulation finished.");
         #50;
         $finish();
     end
