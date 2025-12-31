@@ -35,9 +35,7 @@ module tb_mastermind();
         $dumpfile("tb_mastermind.vcd");
         $dumpvars(0, tb_mastermind);
 
-        // Debug monitor — prints whenever any listed signal changes
-        $monitor("[%0t] clk=%b rst=%b enterA=%b enterB=%b letter=%b LEDX=%b",
-                 $time, clk, rst, enterA, enterB, letterIn, LEDX);
+        
 
         clk = 0;
         rst = 0;
@@ -184,3 +182,5 @@ module tb_mastermind();
     end
 
 endmodule
+
+
