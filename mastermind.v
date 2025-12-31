@@ -288,10 +288,7 @@ module mastermind(
 endmodule
 
 
-
-// =============================
-// TIMER
-// =============================
+// timer
 module timer (
     input clk,
     input rst,
