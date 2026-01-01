@@ -46,25 +46,33 @@ module tb_mastermind();
         #50;
         rst = 1;
 
-        $display("Simulation started.");
+        $display("\n=== TEST START ===");
 
         #20;
 
+        // =========================
         // Player A starts the game
+        // =========================
+        $display("\n--- TEST: Player A Starts Game ---");
 
         #10; enterA = 1;
         #20; enterA = 0;
         #20;
 
-        // Wait for S2 -> S3 transition
-        #80;
-        // Player A enters secret;
+        // Wait 4 clock cycles (2 Hz -> 2 seconds)
+        #40;
+        #40;
+
+        // =========================
+        // Player A enters the code
+        // =========================
+        $display("\n--- TEST: Player A Enters Code ---");
 
         // A
         #10; letterIn = 3'b001;
         #10; enterA = 1; #20; enterA = 0; #20;
 
-        // Wrong player press
+        // enterB should not work
         enterB = 1;
         #20; enterB = 0; #20;
 
@@ -72,7 +80,7 @@ module tb_mastermind();
         letterIn = 3'b010;
         #10; enterA = 1; #20; enterA = 0; #20;
 
-        // "-" ignored
+        // "-" not accepted
         letterIn = 3'b000;
         #10; enterA = 1; #20; enterA = 0; #20;
 
@@ -86,12 +94,19 @@ module tb_mastermind();
 
         #40;
 
-        // Player B guesses correct
+        // Wait 4 clock cycles (lives display delay etc.)
+        #40;
+
+        // =========================
+        // Player B guesses the correct code
+        // =========================
+        $display("\n--- TEST: Player B GUESS CORRECT ---");
+
         // A
         letterIn = 3'b001;
         #10; enterB = 1; #20; enterB = 0; #20;
 
-        // ignored press by A
+        // enterA should not work during B guess entry
         enterA = 1;
         #20; enterA = 0; #20;
 
@@ -99,7 +114,7 @@ module tb_mastermind();
         letterIn = 3'b010;
         #10; enterB = 1; #20; enterB = 0; #20;
 
-        // "-" ignored
+        // "-" not accepted
         letterIn = 3'b000;
         #10; enterB = 1; #20; enterB = 0; #20;
 
@@ -113,55 +128,89 @@ module tb_mastermind();
 
         #20;
 
-        // Acknowledge LEDs & continue flow
+        // acknowledge compare state
         enterB = 1;
         #20; enterB = 0;
         #20;
 
-        #80;
+        // Wait 4 clock cycles (score/player display)
+        #40;
+        #40;
 
-        // Round 2 — B is maker now
-        // B enters
-        letterIn = 3'b001;
+        // =========================
+        // Player B enters the code
+        // =========================
+        $display("\n--- TEST: Player B Enters Code ---");
+
+        // A
+        #10; letterIn = 3'b001;
         #10; enterB = 1; #20; enterB = 0; #20;
 
-        letterIn = 3'b001;
+        // enterA should not work
+        enterA = 1;
+        #20; enterA = 0; #20;
+
+        // C
+        letterIn = 3'b010;
         #10; enterB = 1; #20; enterB = 0; #20;
 
-        letterIn = 3'b001;
+        // "-" not accepted
+        letterIn = 3'b000;
         #10; enterB = 1; #20; enterB = 0; #20;
 
-        letterIn = 3'b001;
+        // E
+        letterIn = 3'b011;
+        #10; enterB = 1; #20; enterB = 0; #20;
+
+        // F
+        letterIn = 3'b100;
         #10; enterB = 1; #20; enterB = 0; #20;
 
         #40;
 
-        // A guesses wrong
+        // Wait 4 clock cycles (lives display delay etc.)
+        #40;
+
+        // =========================
+        // Player A does not guess the correct code
+        // =========================
+        $display("\n--- TEST: Player A GUESS WRONG ---");
+
+        // C
         letterIn = 3'b010;
         #10; enterA = 1; #20; enterA = 0; #20;
 
-        letterIn = 3'b010;
+        // enterB should not work during A guess entry
+        enterB = 1;
+        #20; enterB = 0; #20;
+
+        // E
+        letterIn = 3'b011;
         #10; enterA = 1; #20; enterA = 0; #20;
 
-        letterIn = 3'b010;
+        // "-" not accepted
+        letterIn = 3'b000;
         #10; enterA = 1; #20; enterA = 0; #20;
 
+        // A
+        letterIn = 3'b001;
+        #10; enterA = 1; #20; enterA = 0; #20;
+
+        // C
         letterIn = 3'b010;
         #10; enterA = 1; #20; enterA = 0; #20;
 
         #20;
 
-        // acknowledge LEDs / move forward
+        // acknowledge compare state
         enterA = 1;
         #20; enterA = 0;
         #20;
 
         #100;
-        $display("Simulation finished.");
+        $display("\n=== TEST COMPLETE ===");
         #50;
         $finish();
     end
 
 endmodule
-
-
