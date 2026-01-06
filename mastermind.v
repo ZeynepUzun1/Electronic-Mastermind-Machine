@@ -28,10 +28,24 @@ module mastermind(
     parameter S13_ROLE_SWAP     = 4'd13;
     parameter S14_GAME_OVER     = 4'd14;
 
-    parameter [6:0] SEG_OFF = 7'b1111111;
+    // Segment Definitions (Active Low: 0 is ON)
+    parameter [6:0] CHAR_0 = 7'b1000000;
+    parameter [6:0] CHAR_1 = 7'b1111001;
+    parameter [6:0] CHAR_2 = 7'b0100100;
+    parameter [6:0] CHAR_3 = 7'b0110000;
+    parameter [6:0] CHAR_A = 7'b0001000;
+    parameter [6:0] CHAR_b = 7'b0000011;
+    parameter [6:0] CHAR_C = 7'b1000110;
+    parameter [6:0] CHAR_E = 7'b0000110;
+    parameter [6:0] CHAR_F = 7'b0001110;
+    parameter [6:0] CHAR_H = 7'b0001001;
+    parameter [6:0] CHAR_L = 7'b1000111;
+    parameter [6:0] CHAR_P = 7'b0001100;
+    parameter [6:0] CHAR_U = 7'b1000001;
+    parameter [6:0] CHAR_DASH = 7'b0111111; 
+    parameter [6:0] SEG_OFF   = 7'b1111111;
 
     reg [3:0] current_state, next_state;
-
     reg [2:0] secret_code0, secret_code1, secret_code2, secret_code3;
     reg [2:0] guess0, guess1, guess2, guess3;
 
@@ -39,7 +53,7 @@ module mastermind(
     reg [1:0] lives;
     reg [1:0] CNT;
 
-    reg active_maker;
+    reg active_maker; // 0 for A, 1 for B
 
     reg start_timer;
     wire time_up;
@@ -52,6 +66,10 @@ module mastermind(
 
     reg [1:0] match0, match1, match2, match3;
     reg all_correct;
+
+    // DECODER SIGNALS
+    reg [2:0] mux_data3, mux_data2, mux_data1, mux_data0;
+    reg [6:0] dec_out3, dec_out2, dec_out1, dec_out0;
 
     // TIMER
     timer T1 (
@@ -73,7 +91,7 @@ module mastermind(
         end
     end
 
-    // COMPARISON
+    // COMPARISON LOGIC
     always @(*) begin
         match0 = 0; match1 = 0; match2 = 0; match3 = 0;
         all_correct = 1;
@@ -83,162 +101,207 @@ module mastermind(
         if (guess2 != secret_code2) all_correct = 0;
         if (guess3 != secret_code3) all_correct = 0;
 
+        // Logic to determine LED colors (11=Green, 01=Yellow)
         if (guess0 == secret_code0) match0 = 2'b11;
+        else if (guess0 == secret_code1 || guess0 == secret_code2 || guess0 == secret_code3) match0 = 2'b01;
+
         if (guess1 == secret_code1) match1 = 2'b11;
+        else if (guess1 == secret_code0 || guess1 == secret_code2 || guess1 == secret_code3) match1 = 2'b01;
+
         if (guess2 == secret_code2) match2 = 2'b11;
+        else if (guess2 == secret_code0 || guess2 == secret_code1 || guess2 == secret_code3) match2 = 2'b01;
+
         if (guess3 == secret_code3) match3 = 2'b11;
+        else if (guess3 == secret_code0 || guess3 == secret_code1 || guess3 == secret_code2) match3 = 2'b01;
     end
 
     // STATE REGISTER
     always @(posedge clk or negedge rst) begin
         if (~rst) begin
             current_state <= S0_INIT;
-
             scoreA <= 0; scoreB <= 0;
             lives <= 3;
             CNT <= 0;
             active_maker <= 0;
-
-            secret_code0 <= 0; secret_code1 <= 0;
-            secret_code2 <= 0; secret_code3 <= 0;
+            secret_code0 <= 0; secret_code1 <= 0; secret_code2 <= 0; secret_code3 <= 0;
             guess0 <= 0; guess1 <= 0; guess2 <= 0; guess3 <= 0;
         end
         else begin
             current_state <= next_state;
-
             case(current_state)
-
                 S0_INIT: begin
                     scoreA <= 0; scoreB <= 0;
-                    lives <= 3;
-                    CNT <= 0;
+                    lives <= 3; CNT <= 0;
                 end
-
                 S1_ASSIGN_ROLE: begin
-                    if (enterA) active_maker <= 0;
+                    if (enterA) active_maker <= 0; 
                     else if (enterB) active_maker <= 1;
                 end
-
                 S3_SHOW_PLAYER: begin
-                    lives <= 3;
-                    CNT <= 0;
+                    lives <= 3; CNT <= 0;
                 end
-
                 S5_STORE_SECRET: begin
                     if (maker_enter && valid_letter) begin
                         case(CNT)
-                            0: secret_code0 <= letter;
-                            1: secret_code1 <= letter;
-                            2: secret_code2 <= letter;
-                            3: secret_code3 <= letter;
+                            0: secret_code3 <= letter; 
+                            1: secret_code2 <= letter;
+                            2: secret_code1 <= letter;
+                            3: secret_code0 <= letter;
                         endcase
-
-                        if (CNT != 3)
-                            CNT <= CNT + 1;
+                        if (CNT != 3) CNT <= CNT + 1;
                     end
                 end
-
                 S6_DISPLAY_LIVES: begin
                     CNT <= 0;
                 end
-
                 S7_STORE_GUESS: begin
                     if (breaker_enter && valid_letter) begin
                         case(CNT)
-                            0: guess0 <= letter;
-                            1: guess1 <= letter;
-                            2: guess2 <= letter;
-                            3: guess3 <= letter;
+                            0: guess3 <= letter;
+                            1: guess2 <= letter;
+                            2: guess1 <= letter;
+                            3: guess0 <= letter;
                         endcase
-
-                        if (CNT != 3)
-                            CNT <= CNT + 1;
+                        if (CNT != 3) CNT <= CNT + 1;
                     end
                 end
-
                 S9_COMPARE: begin
                     if (breaker_enter && (all_correct == 0)) begin
-                        if (lives > 1)
-                            lives <= lives - 1;
+                        if (lives > 0) lives <= lives - 1;
                     end
                 end
-
                 S10_INC_BREAKER: begin
                     if (active_maker == 0) scoreB <= scoreB + 1;
                     else scoreA <= scoreA + 1;
                 end
-
                 S11_INC_MAKER: begin
                     if (active_maker == 0) scoreA <= scoreA + 1;
                     else scoreB <= scoreB + 1;
                 end
-
                 S13_ROLE_SWAP: begin
                     active_maker <= ~active_maker;
-                    lives <= 3;
-                    CNT <= 0;
+                    lives <= 3; CNT <= 0;
                 end
             endcase
         end
     end
 
-
-    // NEXT STATE + OUTPUT
+    // ===============================================
+    // OUTPUT LOGIC
+    // ===============================================
     always @(*) begin
         next_state = current_state;
         start_timer = 0;
-
         LEDX = 8'h00;
+        
+        // Default Outputs
         SSD3 = SEG_OFF; SSD2 = SEG_OFF; SSD1 = SEG_OFF; SSD0 = SEG_OFF;
+        mux_data3 = 0; mux_data2 = 0; mux_data1 = 0; mux_data0 = 0;
 
         case(current_state)
-
             S0_INIT: begin
-                if (enterA || enterB)
-                    next_state = S1_ASSIGN_ROLE;
+                // "A-b"
+                SSD3 = CHAR_A; SSD2 = CHAR_DASH; SSD1 = CHAR_b; SSD0 = SEG_OFF;
+                if (enterA || enterB) next_state = S1_ASSIGN_ROLE;
             end
 
             S1_ASSIGN_ROLE: begin
-                if (enterA || enterB)
-                    next_state = S2_SHOW_SCORE;
+                if (enterA || enterB) next_state = S2_SHOW_SCORE;
             end
 
             S2_SHOW_SCORE: begin
+                // "ScoreA - ScoreB"
+                case(scoreA)
+                    0: SSD3 = CHAR_0; 1: SSD3 = CHAR_1; 2: SSD3 = CHAR_2; 3: SSD3 = CHAR_3; default: SSD3 = SEG_OFF;
+                endcase
+                
+                SSD2 = CHAR_DASH;
+                
+                case(scoreB)
+                    0: SSD1 = CHAR_0; 1: SSD1 = CHAR_1; 2: SSD1 = CHAR_2; 3: SSD1 = CHAR_3; default: SSD1 = SEG_OFF;
+                endcase
+                
+                SSD0 = SEG_OFF;
+
                 start_timer = 1;
-                if (time_up)
-                    next_state = S3_SHOW_PLAYER;
+                if (time_up) next_state = S3_SHOW_PLAYER;
             end
 
             S3_SHOW_PLAYER: begin
+                // "P-A" or "P-b"
+                SSD3 = CHAR_P; SSD2 = CHAR_DASH; 
+                
+                if (active_maker == 0)
+                    SSD1 = CHAR_A;
+                else
+                    SSD1 = CHAR_b;
+                    
+                SSD0 = SEG_OFF;
                 start_timer = 1;
-                if (time_up)
-                    next_state = S4_ENTER_CODE;
+                if (time_up) next_state = S4_ENTER_CODE;
             end
 
             S4_ENTER_CODE: begin
-                if (maker_enter && valid_letter)
-                    next_state = S5_STORE_SECRET;
+                 SSD3 = CHAR_DASH; SSD2 = CHAR_DASH; SSD1 = CHAR_DASH; SSD0 = CHAR_DASH;
+                 if (maker_enter && valid_letter) next_state = S5_STORE_SECRET;
             end
 
             S5_STORE_SECRET: begin
+                // Code Maker entering data (Hidden/Single visibility)
+                mux_data3=letter; mux_data2=letter; mux_data1=letter; mux_data0=letter;
+                
+                case(CNT)
+                    0: begin SSD3 = dec_out3; SSD2=CHAR_DASH; SSD1=CHAR_DASH; SSD0=CHAR_DASH; end
+                    1: begin SSD3 = CHAR_DASH; SSD2=dec_out2; SSD1=CHAR_DASH; SSD0=CHAR_DASH; end
+                    2: begin SSD3 = CHAR_DASH; SSD2=CHAR_DASH; SSD1=dec_out1; SSD0=CHAR_DASH; end
+                    3: begin SSD3 = CHAR_DASH; SSD2=CHAR_DASH; SSD1=CHAR_DASH; SSD0=dec_out0; end
+                endcase
+                
                 if (maker_enter && valid_letter) begin
-                    if (CNT == 3)
-                        next_state = S6_DISPLAY_LIVES;
-                    else
-                        next_state = S4_ENTER_CODE;
+                    if (CNT == 3) next_state = S6_DISPLAY_LIVES;
+                    else next_state = S4_ENTER_CODE;
                 end
             end
 
             S6_DISPLAY_LIVES: begin
+                // "L-3"
+                SSD3 = CHAR_L; SSD2 = CHAR_DASH; 
+                case(lives)
+                    0: SSD1 = CHAR_0; 1: SSD1 = CHAR_1; 2: SSD1 = CHAR_2; 3: SSD1 = CHAR_3; default: SSD1 = SEG_OFF;
+                endcase
+                SSD0 = SEG_OFF;
+                
                 start_timer = 1;
-                if (time_up)
-                    next_state = S7_STORE_GUESS;
+                if (time_up) next_state = S7_STORE_GUESS;
             end
 
             S7_STORE_GUESS: begin
+                // Breaker entering data (Visible/Accumulated)
+                // 1. Prepare data for decoders
+                // Default to showing the stored guess
+                mux_data3 = guess3; 
+                mux_data2 = guess2; 
+                mux_data1 = guess1; 
+                mux_data0 = guess0;
+                
+                // If we are currently editing this digit, show the input 'letter' instead
+                if (CNT == 0) mux_data3 = letter;
+                if (CNT == 1) mux_data2 = letter;
+                if (CNT == 2) mux_data1 = letter;
+                if (CNT == 3) mux_data0 = letter;
+
+                // 2. Select which SSDs are ON
+                // Logic: Turn ON SSDs if index <= CNT
+                // Since 'CNT' is the cursor, anything to the left is already entered.
+                case (CNT)
+                    0: begin SSD3 = dec_out3; SSD2 = SEG_OFF; SSD1 = SEG_OFF; SSD0 = SEG_OFF; end
+                    1: begin SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = SEG_OFF; SSD0 = SEG_OFF; end
+                    2: begin SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = dec_out1; SSD0 = SEG_OFF; end
+                    3: begin SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = dec_out1; SSD0 = dec_out0; end
+                endcase
+                
                 if (breaker_enter && valid_letter) begin
-                    if (CNT == 3)
-                        next_state = S8_GUESS_COMPLETE;
+                    if (CNT == 3) next_state = S8_GUESS_COMPLETE;
                 end
             end
 
@@ -247,97 +310,97 @@ module mastermind(
             end
 
             S9_COMPARE: begin
-                LEDX = {match3, match2, match1, match0};
-
+                LEDX = {match3, match2, match1, match0}; 
+                
+                mux_data3 = guess3; mux_data2 = guess2; mux_data1 = guess1; mux_data0 = guess0;
+                SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = dec_out1; SSD0 = dec_out0;
+                
                 if (breaker_enter) begin
-                    if (all_correct)
-                        next_state = S10_INC_BREAKER;
-                    else if (lives == 1)
-                        next_state = S11_INC_MAKER;
-                    else
-                        next_state = S6_DISPLAY_LIVES;
+                    if (all_correct) next_state = S10_INC_BREAKER;
+                    else if (lives == 1) next_state = S11_INC_MAKER;
+                    else next_state = S6_DISPLAY_LIVES;
                 end
             end
 
-            S10_INC_BREAKER: begin
-                next_state = S13_ROLE_SWAP;
-            end
-
-            S11_INC_MAKER: begin
-                next_state = S12_SHOW_CODE;
-            end
+            S10_INC_BREAKER: next_state = S13_ROLE_SWAP;
+            S11_INC_MAKER:   next_state = S12_SHOW_CODE;
 
             S12_SHOW_CODE: begin
+                // Reveal Secret Code
+                mux_data3 = secret_code3; mux_data2 = secret_code2; 
+                mux_data1 = secret_code1; mux_data0 = secret_code0;
+                SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = dec_out1; SSD0 = dec_out0;
+
                 start_timer = 1;
-                if (time_up)
-                    next_state = S13_ROLE_SWAP;
+                if (time_up) next_state = S13_ROLE_SWAP;
             end
 
-            S13_ROLE_SWAP: begin
-                next_state = S2_SHOW_SCORE;
-            end
-
+            S13_ROLE_SWAP: next_state = S2_SHOW_SCORE;
+            
             S14_GAME_OVER: begin
                 LEDX = 8'hFF;
-                if (enterA || enterB)
-                    next_state = S0_INIT;
+                if (enterA || enterB) next_state = S0_INIT;
             end
         endcase
     end
 
-endmodule
-
-
-// timer
-module timer (
-    input clk,
-    input rst,
-    input start,
-    output reg time_up
-);
-
-    reg state;
-    reg [7:0] CNT;
-    parameter [7:0] LIMIT = 8'd3;
-    parameter IDLE  = 1'b0;
-    parameter COUNT = 1'b1;
-
-    always @(posedge clk or negedge rst) begin
-        if (~rst) begin
-            state <= IDLE;
-            CNT <= 8'b00000000;
-        end
-        else begin
-            case (state)
-                IDLE: begin
-                    CNT <= 8'b00000000;
-                    if (start)
-                        state <= COUNT;
-                end
-
-                COUNT: begin
-                    if (CNT == LIMIT) begin
-                        state <= IDLE;
-                        CNT <= 8'b00000000;
-                    end
-                    else begin
-                        CNT <= CNT + 1;
-                    end
-                end
-
-                default: begin
-                    state <= IDLE;
-                    CNT <= 8'b00000000;
-                end
-            endcase
-        end
+    // ===============================================
+    // SEGMENT DECODERS
+    // ===============================================
+    always @(*) begin
+        case(mux_data3)
+            3'b000: dec_out3 = CHAR_F; 
+            3'b001: dec_out3 = CHAR_A;
+            3'b010: dec_out3 = CHAR_C;
+            3'b011: dec_out3 = CHAR_E;
+            3'b100: dec_out3 = CHAR_F; 
+            3'b101: dec_out3 = CHAR_H; 
+            3'b110: dec_out3 = CHAR_L;
+            3'b111: dec_out3 = CHAR_U;
+            default: dec_out3 = SEG_OFF;
+        endcase
     end
 
     always @(*) begin
-        if ((state == COUNT) && (CNT == LIMIT))
-            time_up = 1'b1;
-        else
-            time_up = 1'b0;
+        case(mux_data2)
+            3'b000: dec_out2 = CHAR_F; 
+            3'b001: dec_out2 = CHAR_A;
+            3'b010: dec_out2 = CHAR_C;
+            3'b011: dec_out2 = CHAR_E;
+            3'b100: dec_out2 = CHAR_F; 
+            3'b101: dec_out2 = CHAR_H; 
+            3'b110: dec_out2 = CHAR_L;
+            3'b111: dec_out2 = CHAR_U;
+            default: dec_out2 = SEG_OFF;
+        endcase
+    end
+
+    always @(*) begin
+        case(mux_data1)
+            3'b000: dec_out1 = CHAR_F; 
+            3'b001: dec_out1 = CHAR_A;
+            3'b010: dec_out1 = CHAR_C;
+            3'b011: dec_out1 = CHAR_E;
+            3'b100: dec_out1 = CHAR_F; 
+            3'b101: dec_out1 = CHAR_H; 
+            3'b110: dec_out1 = CHAR_L;
+            3'b111: dec_out1 = CHAR_U;
+            default: dec_out1 = SEG_OFF;
+        endcase
+    end
+
+    always @(*) begin
+        case(mux_data0)
+            3'b000: dec_out0 = CHAR_F; 
+            3'b001: dec_out0 = CHAR_A;
+            3'b010: dec_out0 = CHAR_C;
+            3'b011: dec_out0 = CHAR_E;
+            3'b100: dec_out0 = CHAR_F; 
+            3'b101: dec_out0 = CHAR_H; 
+            3'b110: dec_out0 = CHAR_L;
+            3'b111: dec_out0 = CHAR_U;
+            default: dec_out0 = SEG_OFF;
+        endcase
     end
 
 endmodule
