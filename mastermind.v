@@ -11,7 +11,6 @@ module mastermind(
     output reg [6:0] SSD0
 );
 
-    // STATES
     parameter S0_INIT           = 4'd0;
     parameter S1_ASSIGN_ROLE    = 4'd1;
     parameter S2_SHOW_SCORE     = 4'd2;
@@ -28,7 +27,6 @@ module mastermind(
     parameter S13_ROLE_SWAP     = 4'd13;
     parameter S14_GAME_OVER     = 4'd14;
 
-    // Segment Definitions (Active Low: 0 is ON)
     parameter [6:0] CHAR_0 = 7'b1000000;
     parameter [6:0] CHAR_1 = 7'b1111001;
     parameter [6:0] CHAR_2 = 7'b0100100;
@@ -52,8 +50,9 @@ module mastermind(
     reg [1:0] scoreA, scoreB;
     reg [1:0] lives;
     reg [1:0] CNT;
+    reg [7:0] timer_cnt; 
 
-    reg active_maker; // 0 for A, 1 for B
+    reg active_maker; 
 
     reg start_timer;
     wire time_up;
@@ -67,19 +66,9 @@ module mastermind(
     reg [1:0] match0, match1, match2, match3;
     reg all_correct;
 
-    // DECODER SIGNALS
     reg [2:0] mux_data3, mux_data2, mux_data1, mux_data0;
     reg [6:0] dec_out3, dec_out2, dec_out1, dec_out0;
 
-    // TIMER
-    timer T1 (
-        .clk(clk),
-        .rst(rst),
-        .start(start_timer),
-        .time_up(time_up)
-    );
-
-    // WHO CAN PRESS
     always @(*) begin
         if (active_maker == 1'b0) begin
             maker_enter   = enterA;
@@ -91,7 +80,6 @@ module mastermind(
         end
     end
 
-    // COMPARISON LOGIC
     always @(*) begin
         match0 = 0; match1 = 0; match2 = 0; match3 = 0;
         all_correct = 1;
@@ -101,7 +89,6 @@ module mastermind(
         if (guess2 != secret_code2) all_correct = 0;
         if (guess3 != secret_code3) all_correct = 0;
 
-        // Logic to determine LED colors (11=Green, 01=Yellow)
         if (guess0 == secret_code0) match0 = 2'b11;
         else if (guess0 == secret_code1 || guess0 == secret_code2 || guess0 == secret_code3) match0 = 2'b01;
 
@@ -115,7 +102,6 @@ module mastermind(
         else if (guess3 == secret_code0 || guess3 == secret_code1 || guess3 == secret_code2) match3 = 2'b01;
     end
 
-    // STATE REGISTER
     always @(posedge clk or negedge rst) begin
         if (~rst) begin
             current_state <= S0_INIT;
@@ -132,6 +118,8 @@ module mastermind(
                 S0_INIT: begin
                     scoreA <= 0; scoreB <= 0;
                     lives <= 3; CNT <= 0;
+                    if (enterA) active_maker <= 0;
+                    else if (enterB) active_maker <= 1;
                 end
                 S1_ASSIGN_ROLE: begin
                     if (enterA) active_maker <= 0; 
@@ -186,23 +174,18 @@ module mastermind(
         end
     end
 
-    // ===============================================
-    // OUTPUT LOGIC
-    // ===============================================
     always @(*) begin
         next_state = current_state;
         start_timer = 0;
         LEDX = 8'h00;
         
-        // Default Outputs
         SSD3 = SEG_OFF; SSD2 = SEG_OFF; SSD1 = SEG_OFF; SSD0 = SEG_OFF;
         mux_data3 = 0; mux_data2 = 0; mux_data1 = 0; mux_data0 = 0;
 
         case(current_state)
             S0_INIT: begin
-                // "A-b"
                 SSD3 = CHAR_A; SSD2 = CHAR_DASH; SSD1 = CHAR_b; SSD0 = SEG_OFF;
-                if (enterA || enterB) next_state = S1_ASSIGN_ROLE;
+                if (enterA || enterB) next_state = S2_SHOW_SCORE;
             end
 
             S1_ASSIGN_ROLE: begin
@@ -210,7 +193,6 @@ module mastermind(
             end
 
             S2_SHOW_SCORE: begin
-                // "ScoreA - ScoreB"
                 case(scoreA)
                     0: SSD3 = CHAR_0; 1: SSD3 = CHAR_1; 2: SSD3 = CHAR_2; 3: SSD3 = CHAR_3; default: SSD3 = SEG_OFF;
                 endcase
@@ -228,7 +210,6 @@ module mastermind(
             end
 
             S3_SHOW_PLAYER: begin
-                // "P-A" or "P-b"
                 SSD3 = CHAR_P; SSD2 = CHAR_DASH; 
                 
                 if (active_maker == 0)
@@ -238,7 +219,7 @@ module mastermind(
                     
                 SSD0 = SEG_OFF;
                 start_timer = 1;
-                if (time_up) next_state = S4_ENTER_CODE;
+                if (time_up) next_state = S5_STORE_SECRET; 
             end
 
             S4_ENTER_CODE: begin
@@ -247,7 +228,6 @@ module mastermind(
             end
 
             S5_STORE_SECRET: begin
-                // Code Maker entering data (Hidden/Single visibility)
                 mux_data3=letter; mux_data2=letter; mux_data1=letter; mux_data0=letter;
                 
                 case(CNT)
@@ -259,12 +239,10 @@ module mastermind(
                 
                 if (maker_enter && valid_letter) begin
                     if (CNT == 3) next_state = S6_DISPLAY_LIVES;
-                    else next_state = S4_ENTER_CODE;
                 end
             end
 
             S6_DISPLAY_LIVES: begin
-                // "L-3"
                 SSD3 = CHAR_L; SSD2 = CHAR_DASH; 
                 case(lives)
                     0: SSD1 = CHAR_0; 1: SSD1 = CHAR_1; 2: SSD1 = CHAR_2; 3: SSD1 = CHAR_3; default: SSD1 = SEG_OFF;
@@ -276,23 +254,16 @@ module mastermind(
             end
 
             S7_STORE_GUESS: begin
-                // Breaker entering data (Visible/Accumulated)
-                // 1. Prepare data for decoders
-                // Default to showing the stored guess
                 mux_data3 = guess3; 
                 mux_data2 = guess2; 
                 mux_data1 = guess1; 
                 mux_data0 = guess0;
                 
-                // If we are currently editing this digit, show the input 'letter' instead
                 if (CNT == 0) mux_data3 = letter;
                 if (CNT == 1) mux_data2 = letter;
                 if (CNT == 2) mux_data1 = letter;
                 if (CNT == 3) mux_data0 = letter;
 
-                // 2. Select which SSDs are ON
-                // Logic: Turn ON SSDs if index <= CNT
-                // Since 'CNT' is the cursor, anything to the left is already entered.
                 case (CNT)
                     0: begin SSD3 = dec_out3; SSD2 = SEG_OFF; SSD1 = SEG_OFF; SSD0 = SEG_OFF; end
                     1: begin SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = SEG_OFF; SSD0 = SEG_OFF; end
@@ -322,34 +293,59 @@ module mastermind(
                 end
             end
 
-            S10_INC_BREAKER: next_state = S13_ROLE_SWAP;
+            S10_INC_BREAKER: begin
+                if (active_maker == 0) begin 
+                    // B just won. If scoreB was 1, it's now 2.
+                    if (scoreB == 1) next_state = S14_GAME_OVER;
+                    else next_state = S13_ROLE_SWAP;
+                end
+                else begin 
+                    // A just won. If scoreA was 1, it's now 2.
+                    if (scoreA == 1) next_state = S14_GAME_OVER;
+                    else next_state = S13_ROLE_SWAP;
+                end
+            end
+
             S11_INC_MAKER:   next_state = S12_SHOW_CODE;
 
             S12_SHOW_CODE: begin
-                // Reveal Secret Code
                 mux_data3 = secret_code3; mux_data2 = secret_code2; 
                 mux_data1 = secret_code1; mux_data0 = secret_code0;
                 SSD3 = dec_out3; SSD2 = dec_out2; SSD1 = dec_out1; SSD0 = dec_out0;
 
                 start_timer = 1;
-                if (time_up) next_state = S13_ROLE_SWAP;
+                if (time_up) begin 
+                    // Check WIN condition (Score 2)
+                    if ((active_maker == 0 && scoreA == 2) || (active_maker == 1 && scoreB == 2))
+                        next_state = S14_GAME_OVER;
+                    else
+                        next_state = S13_ROLE_SWAP;
+                end
             end
 
             S13_ROLE_SWAP: next_state = S2_SHOW_SCORE;
             
             S14_GAME_OVER: begin
-                LEDX = 8'hFF;
+                LEDX = 8'hFF; // LEDs ON
+
+                
+                case(scoreA)
+                    0: SSD3 = CHAR_0; 1: SSD3 = CHAR_1; 2: SSD3 = CHAR_2; 3: SSD3 = CHAR_3; default: SSD3 = SEG_OFF;
+                endcase
+                SSD2 = CHAR_DASH;
+                case(scoreB)
+                    0: SSD1 = CHAR_0; 1: SSD1 = CHAR_1; 2: SSD1 = CHAR_2; 3: SSD1 = CHAR_3; default: SSD1 = SEG_OFF;
+                endcase
+                SSD0 = SEG_OFF;
+
                 if (enterA || enterB) next_state = S0_INIT;
             end
         endcase
     end
 
-    // ===============================================
-    // SEGMENT DECODERS
-    // ===============================================
     always @(*) begin
         case(mux_data3)
-            3'b000: dec_out3 = CHAR_F; 
+            3'b000: dec_out3 = CHAR_DASH; 
             3'b001: dec_out3 = CHAR_A;
             3'b010: dec_out3 = CHAR_C;
             3'b011: dec_out3 = CHAR_E;
@@ -363,7 +359,7 @@ module mastermind(
 
     always @(*) begin
         case(mux_data2)
-            3'b000: dec_out2 = CHAR_F; 
+            3'b000: dec_out2 = CHAR_DASH; 
             3'b001: dec_out2 = CHAR_A;
             3'b010: dec_out2 = CHAR_C;
             3'b011: dec_out2 = CHAR_E;
@@ -377,7 +373,7 @@ module mastermind(
 
     always @(*) begin
         case(mux_data1)
-            3'b000: dec_out1 = CHAR_F; 
+            3'b000: dec_out1 = CHAR_DASH; 
             3'b001: dec_out1 = CHAR_A;
             3'b010: dec_out1 = CHAR_C;
             3'b011: dec_out1 = CHAR_E;
@@ -391,7 +387,7 @@ module mastermind(
 
     always @(*) begin
         case(mux_data0)
-            3'b000: dec_out0 = CHAR_F; 
+            3'b000: dec_out0 = CHAR_DASH; 
             3'b001: dec_out0 = CHAR_A;
             3'b010: dec_out0 = CHAR_C;
             3'b011: dec_out0 = CHAR_E;
@@ -403,4 +399,23 @@ module mastermind(
         endcase
     end
 
+    always @(posedge clk or negedge rst) begin
+        if (~rst) begin
+            timer_cnt <= 0;
+        end
+        else begin
+            if (current_state != next_state) begin
+                timer_cnt <= 0;
+            end
+            else if (start_timer) begin
+                if (timer_cnt < 120) 
+                    timer_cnt <= timer_cnt + 1;
+            end
+            else begin
+                timer_cnt <= 0;
+            end
+        end
+    end
+
+    assign time_up = (timer_cnt >= 100);
 endmodule
